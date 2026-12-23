@@ -13,7 +13,8 @@ import pytest
 
 from biocontext.base import SQLiteCache
 from biocontext.graph.builder import KnowledgeGraphBuilder
-from biocontext.resolver import EntityResolver
+from biocontext.resolver import EntityResolver, chromosome_name
+from biocontext.schemas import ResolutionContext
 
 HGNC_GENES = {
     "TP53": {"symbol": "TP53", "name": "tumor protein p53", "hgnc_id": "HGNC:11998", "entrez_id": "7157",
@@ -71,6 +72,20 @@ class FakeUpstream:
             if params["id"] == "12189":
                 return 200, {"result": {"uids": ["12189"], "12189": MOUSE_BRCA1}}
             return 200, {"result": {"uids": []}}
+        if host == "www.alliancegenome.org" and path.endswith("/MGI:104537"):
+            # Real records list accessions alphabetically, unreviewed entries first
+            return 200, {"gene": {"geneSymbol": {"displayText": "Brca1"}, "crossReferences": [
+                {"name": "UniProtKB:A0A087WP26"}, {"name": "UniProtKB:P48754"}, {"name": "NCBI_Gene:12189"}]}}
+        if host == "rest.uniprot.org" and path.endswith("/search"):
+            hit = "gene:Brca1)" in params["query"] and "10090" in params["query"]
+            return 200, {"results": [{"primaryAccession": "P48754"}] if hit else []}
+        if host == "reactome.org" and "/mapping/UniProt/P48754/" in path:
+            return 200, [{"stId": "R-MMU-1", "displayName": "fake mouse pathway", "speciesName": "Mus musculus"}]
+        if host == "www.ebi.ac.uk" and path.endswith("/annotation/search"):
+            if params["geneProductId"] == "P48754" and params["taxonId"] == 10090:
+                return 200, {"results": [{"goId": "GO:0000001", "goName": "fake process",
+                                          "goAspect": params["aspect"], "goEvidence": "IDA"}]}
+            return 200, {"results": []}
         if host == "rest.uniprot.org" and path.endswith("/P48754.json"):
             return 200, {"primaryAccession": "P48754", "genes": [{"geneName": {"value": "Brca1"}}],
                          "organism": {"taxonId": 10090, "scientificName": "Mus musculus"}}
@@ -232,6 +247,44 @@ async def test_mcp_tool_schemas_keep_their_parameters():
     assert len(tools) == 16
     schema = tools["resolve_gene"].model_dump(by_alias=True)["inputSchema"]
     assert set(schema["properties"]) == {"query", "taxon_id", "chromosome", "locus_type"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("query,taxon_id", [("Brca1", 10090), ("P48754", 9606), ("MGI:104537", 9606)])
+async def test_mouse_graph_uses_mouse_data(resolver, query, taxon_id):
+    sub = await KnowledgeGraphBuilder(resolver).build_gene_subgraph(query, taxon_id=taxon_id, include_literature=False)
+    assert sub.layer_status["go"] == "ok"
+    assert sub.layer_status["pathways"] == "ok"
+    assert sub.layer_status["diseases"].startswith("skipped: Open Targets")
+    assert [n.id for n in sub.nodes[:3]] == ["gene:Brca1", "protein:P48754", "protein:A0A087WP26"]  # stable order
+    assert sub.nodes[0].provenance.source_database == "MGI"
+    assert sub.nodes[0].provenance.source_id == "MGI:104537"
+    pathway_edges = [e for e in sub.edges if e.target_id == "pathway:R-MMU-1"]
+    assert [e.source_id for e in pathway_edges] == ["protein:P48754"]  # the reviewed entry is the anchor
+
+
+@pytest.mark.asyncio
+async def test_explicit_species_still_filters_pathways(resolver):
+    assert (await resolver.get_pathways("P48754")).total_pathways == 1
+    assert (await resolver.get_pathways("P48754", species="Homo sapiens")).total_pathways == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("hint,matches", [
+    ("17", True), ("chr17", True), ("17p13.1", True), ("1", False), ("7", False), ("X", False),
+])
+async def test_chromosome_hint_compares_whole_chromosomes(resolver, hint, matches):
+    result = await resolver.resolve("TP53", context=ResolutionContext(chromosome=hint))
+    assert ("chromosome_match" in _rules(result)) is matches
+    assert ("chromosome_mismatch" in _rules(result)) is not matches
+
+
+@pytest.mark.parametrize("location,expected", [
+    ("1p36.33", "1"), ("17cen-q21", "17"), ("Xq28", "X"), ("xq28", "X"), ("chrM", "MT"), ("MT", "MT"),
+    ("mitochondria", "MT"), ("Xp22.33 and Yp11.32", "X"), ("KI270728.1", "KI270728.1"),
+])
+def test_chromosome_name(location, expected):
+    assert chromosome_name(location) == expected
 
 
 def test_versions_come_from_package_metadata():

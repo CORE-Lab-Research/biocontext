@@ -220,7 +220,7 @@ async def get_go_term(go_id: str) -> str:
 async def get_pathways(
     query: str,
     taxon_id: int = 9606,
-    species: str = "Homo sapiens",
+    species: str | None = None,
     limit: int = 20
 ) -> str:
     """Fetch biological pathways involving a gene or protein from Reactome.
@@ -228,7 +228,7 @@ async def get_pathways(
     Args:
         query: Gene symbol (e.g. 'TP53'), alias, or UniProt accession (e.g. 'P04637').
         taxon_id: NCBI Taxonomy ID (default: 9606 for human).
-        species: Species name (default: 'Homo sapiens').
+        species: Species name, e.g. 'Mus musculus' (default: the species of the resolved gene).
         limit: Maximum number of pathways to return (default: 20).
 
     Returns:
