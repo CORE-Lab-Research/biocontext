@@ -1,14 +1,11 @@
 """Adapters for authoritative biological databases: HGNC, NCBI, and UniProt."""
 
-import asyncio
-import logging
 import re
 from typing import Any, Dict, List, Optional
-import httpx
 
 import os
 
-from biocontext.base import AsyncRateLimiter, BaseBioAdapter, SQLiteCache
+from biocontext.base import AsyncRateLimiter, BaseBioAdapter, SQLiteCache, UpstreamError
 from biocontext.config import ClientConfig, RateLimitConfig
 from biocontext.logging import get_logger
 from biocontext.schemas import (
@@ -47,103 +44,49 @@ class HGNCAdapter(BaseBioAdapter):
         self.headers = ClientConfig.get_headers(self.email)
 
 
-    async def fetch_by_symbol(self, symbol: str) -> Optional[GeneEntity]:
-        cache_key = f"symbol:{symbol.upper()}"
-        cached = self.cache.get("hgnc", cache_key)
-        if cached:
-            return GeneEntity(**cached)
-
-        url = f"{self.BASE_URL}/fetch/symbol/{symbol.upper()}"
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.get(url, headers=self.headers)
-            if resp.status_code != 200:
-                return None
-            data = resp.json()
-
-        docs = data.get("response", {}).get("docs", [])
-        if not docs:
-            return None
-
-        doc = docs[0]
-        uniprot_ids = doc.get("uniprot_ids", [])
-        aliases = doc.get("alias_symbol", [])
-        prev_symbols = doc.get("prev_symbol", [])
-        all_synonyms = list(dict.fromkeys(aliases + prev_symbols))
-
+    @staticmethod
+    def _parse_doc(doc: Dict[str, Any]) -> GeneEntity:
         location = None
         if "location" in doc:
             location = GenomicLocation(
                 chromosome=doc.get("location", ""),
                 assembly="GRCh38"
             )
-
-        gene = GeneEntity(
+        entrez_id = doc.get("entrez_id")
+        return GeneEntity(
             symbol=doc.get("symbol"),
             name=doc.get("name"),
             taxon_id=9606,
             species="Homo sapiens",
             hgnc_id=doc.get("hgnc_id"),
-            ncbi_gene_id=doc.get("entrez_id"),
+            ncbi_gene_id=str(entrez_id) if entrez_id else None,
             ensembl_gene_id=doc.get("ensembl_gene_id"),
-            uniprot_ids=uniprot_ids,
-            synonyms=all_synonyms,
+            uniprot_ids=doc.get("uniprot_ids", []),
+            synonyms=list(dict.fromkeys(doc.get("alias_symbol", []) + doc.get("prev_symbol", []))),
             locus_type=doc.get("locus_type"),
             location=location,
         )
 
+    async def _fetch_docs(self, path: str) -> List[Dict[str, Any]]:
+        data = await self._request_json(f"{self.BASE_URL}/{path}", timeout=RateLimitConfig.HGNC_TIMEOUT_SEC)
+        return (data or {}).get("response", {}).get("docs", [])
+
+    async def _fetch_gene(self, cache_key: str, path: str) -> Optional[GeneEntity]:
+        cached = self.cache.get("hgnc", cache_key)
+        if cached:
+            return GeneEntity(**cached)
+        docs = await self._fetch_docs(path)
+        if not docs:
+            return None
+        gene = self._parse_doc(docs[0])
         self.cache.set("hgnc", cache_key, gene.model_dump())
         return gene
+
+    async def fetch_by_symbol(self, symbol: str) -> Optional[GeneEntity]:
+        return await self._fetch_gene(f"symbol:{symbol.upper()}", f"fetch/symbol/{symbol.upper()}")
 
     async def fetch_by_entrez_id(self, entrez_id: str) -> Optional[GeneEntity]:
-        cache_key = f"entrez:{entrez_id}"
-        cached = self.cache.get("hgnc", cache_key)
-        if cached:
-            return GeneEntity(**cached)
-
-        url = f"{self.BASE_URL}/fetch/entrez_id/{entrez_id}"
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            try:
-                resp = await client.get(url, headers=self.headers)
-                if resp.status_code != 200:
-                    return None
-                data = resp.json()
-            except Exception as e:
-                logger.warning(f"HGNC fetch_by_entrez_id failed | error={e}")
-                return None
-
-        docs = data.get("response", {}).get("docs", [])
-        if not docs:
-            return None
-
-        doc = docs[0]
-        uniprot_ids = doc.get("uniprot_ids", [])
-        aliases = doc.get("alias_symbol", [])
-        prev_symbols = doc.get("prev_symbol", [])
-        all_synonyms = list(dict.fromkeys(aliases + prev_symbols))
-
-        location = None
-        if "location" in doc:
-            location = GenomicLocation(
-                chromosome=doc.get("location", ""),
-                assembly="GRCh38"
-            )
-
-        gene = GeneEntity(
-            symbol=doc.get("symbol"),
-            name=doc.get("name"),
-            taxon_id=9606,
-            species="Homo sapiens",
-            hgnc_id=doc.get("hgnc_id"),
-            ncbi_gene_id=str(doc.get("entrez_id")),
-            ensembl_gene_id=doc.get("ensembl_gene_id"),
-            uniprot_ids=uniprot_ids,
-            synonyms=all_synonyms,
-            locus_type=doc.get("locus_type"),
-            location=location,
-        )
-
-        self.cache.set("hgnc", cache_key, gene.model_dump())
-        return gene
+        return await self._fetch_gene(f"entrez:{entrez_id}", f"fetch/entrez_id/{entrez_id}")
 
     async def search_alias(self, alias: str) -> Optional[GeneEntity]:
         cache_key = f"alias:{alias.upper()}"
@@ -152,30 +95,12 @@ class HGNCAdapter(BaseBioAdapter):
             return GeneEntity(**cached)
 
         # 1. First check prev_symbol (exact historical symbols have higher clinical specificity)
-        url_prev = f"{self.BASE_URL}/search/prev_symbol/{alias.upper()}"
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            try:
-                resp_prev = await client.get(url_prev, headers=self.headers)
-                if resp_prev.status_code == 200:
-                    docs = resp_prev.json().get("response", {}).get("docs", [])
-                    if docs:
-                        primary_symbol = docs[0].get("symbol")
-                        if primary_symbol:
-                            return await self.fetch_by_symbol(primary_symbol)
-            except Exception as e:
-                logger.warning(f"HGNC prev_symbol lookup failed | error={e}")
+        docs = await self._fetch_docs(f"search/prev_symbol/{alias.upper()}")
+        if docs and docs[0].get("symbol"):
+            return await self.fetch_by_symbol(docs[0]["symbol"])
 
         # 2. Check alias_symbol (use /fetch endpoint to get full metadata for accurate ranking)
-        url = f"{self.BASE_URL}/fetch/alias_symbol/{alias.upper()}"
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            try:
-                resp = await client.get(url, headers=self.headers)
-                if resp.status_code != 200:
-                    return None
-                docs = resp.json().get("response", {}).get("docs", [])
-            except Exception as e:
-                logger.warning(f"HGNC alias_symbol lookup failed | error={e}")
-                return None
+        docs = await self._fetch_docs(f"fetch/alias_symbol/{alias.upper()}")
 
         if not docs:
             return None
@@ -218,20 +143,8 @@ class HGNCAdapter(BaseBioAdapter):
 
         # Prefix wildcard search on HGNC (e.g. TP5* or BRC*)
         prefix = query_upper[:max(3, len(query_upper) - 1)]
-        url = f"{self.BASE_URL}/search/symbol/{prefix}*"
-        candidates: List[str] = []
-
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            try:
-                resp = await client.get(url, headers=self.headers)
-                if resp.status_code == 200:
-                    docs = resp.json().get("response", {}).get("docs", [])
-                    for d in docs:
-                        sym = d.get("symbol")
-                        if sym:
-                            candidates.append(sym)
-            except Exception as e:
-                logger.warning(f"HGNC wildcard search failed | query={query} error={e}")
+        docs = await self._fetch_docs(f"search/symbol/{prefix}*")
+        candidates: List[str] = [d["symbol"] for d in docs if d.get("symbol")]
 
         # Levenshtein distance calculation
         def levenshtein(s1: str, s2: str) -> int:
@@ -295,20 +208,7 @@ class UniProtAdapter(BaseBioAdapter):
             return ProteinEntity(**cached)
 
         url = f"{self.BASE_URL}/{accession.upper()}.json"
-        data = None
-        for attempt in range(3):
-            try:
-                async with httpx.AsyncClient(timeout=15.0) as client:
-                    resp = await client.get(url, headers=self.headers)
-                    if resp.status_code != 200:
-                        return None
-                    data = resp.json()
-                    break
-            except (httpx.TimeoutException, httpx.NetworkError):
-                if attempt == 2:
-                    return None
-                await asyncio.sleep(0.5 * (attempt + 1))
-
+        data = await self._request_json(url, timeout=RateLimitConfig.UNIPROT_TIMEOUT_SEC)
         if not data:
             return None
 
@@ -359,21 +259,17 @@ class UniProtAdapter(BaseBioAdapter):
             "format": "json",
             "size": 1
         }
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.get(search_url, params=params, headers=self.headers)
-            if resp.status_code != 200:
-                return None
-            results = resp.json().get("results", [])
-            if not results:
-                return None
-            accession = results[0].get("primaryAccession")
-            if accession:
-                protein = await self.fetch_by_accession(accession)
-                if protein:
-                    res = {"protein": protein.model_dump(), "accession": accession}
-                    self.cache.set("uniprot", cache_key, res)
-                    return res
-        return None
+        data = await self._request_json(search_url, params=params, timeout=RateLimitConfig.UNIPROT_TIMEOUT_SEC)
+        results = (data or {}).get("results", [])
+        accession = results[0].get("primaryAccession") if results else None
+        if not accession:
+            return None
+        protein = await self.fetch_by_accession(accession)
+        if not protein:
+            return None
+        res = {"protein": protein.model_dump(), "accession": accession}
+        self.cache.set("uniprot", cache_key, res)
+        return res
 
 
 class NCBIAdapter(BaseBioAdapter):
@@ -417,32 +313,13 @@ class NCBIAdapter(BaseBioAdapter):
 
 
     async def fetch_by_id(self, gene_id: str) -> Optional[GeneEntity]:
-        cache_key = f"gene_id:{gene_id}"
+        cache_key = f"gene_id:v2:{gene_id}"
         cached = self.cache.get("ncbi", cache_key)
         if cached:
             return GeneEntity(**cached)
 
         params = self._params({"db": "gene", "id": gene_id})
-        for attempt in range(3):
-            try:
-                await self.rate_limiter.acquire()
-                async with httpx.AsyncClient(timeout=15.0) as client:
-                    resp = await client.get(self.ESUMMARY_URL, params=params, headers=self.headers)
-                    if resp.status_code == 200:
-                        data = resp.json()
-                        break
-                    elif resp.status_code == 429:
-                        logger.warning("NCBI rate limit 429 encountered, cooling down...")
-                        import asyncio
-                        await asyncio.sleep(1.0)
-            except Exception as e:
-                logger.warning(f"NCBI summary attempt {attempt + 1} failed | error={e}")
-                if attempt == 2:
-                    return None
-                import asyncio
-                await asyncio.sleep(0.5 * (attempt + 1))
-        else:
-            return None
+        data = await self._request_json(self.ESUMMARY_URL, params=params) or {}
 
         result = data.get("result", {})
         uids = result.get("uids", [])
@@ -452,8 +329,10 @@ class NCBIAdapter(BaseBioAdapter):
         doc = result[gene_id]
         symbol = doc.get("name")
         description = doc.get("description")
-        taxon_id = doc.get("taxid", 9606)
-        organism = doc.get("organism", {}).get("scientificname", "Homo sapiens")
+        # ESummary nests the taxon inside "organism"; 0 means unknown, never assume human
+        organism_doc = doc.get("organism", {})
+        taxon_id = int(organism_doc.get("taxid") or 0)
+        organism = organism_doc.get("scientificname") or "unknown"
         aliases_str = doc.get("otheraliases", "")
         aliases = [a.strip() for a in aliases_str.split(",") if a.strip()] if aliases_str else []
 
@@ -477,34 +356,15 @@ class NCBIAdapter(BaseBioAdapter):
                 return {"entity": gene, "rule": "ncbi_id_lookup", "confidence": 1.0}
 
         # Otherwise search by gene symbol & taxid
-        cache_key = f"search:{query.upper()}:{taxon_id}"
+        cache_key = f"search:v2:{query.upper()}:{taxon_id}"
         cached = self.cache.get("ncbi", cache_key)
         if cached:
             return {"entity": GeneEntity(**cached), "rule": "ncbi_search", "confidence": 0.9}
 
         term = f"({query}[Gene Name]) AND {taxon_id}[Taxonomy ID]"
         params = self._params({"db": "gene", "term": term, "retmax": 1})
-        for attempt in range(3):
-            try:
-                await self.rate_limiter.acquire()
-                async with httpx.AsyncClient(timeout=15.0) as client:
-                    resp = await client.get(self.ESEARCH_URL, params=params, headers=self.headers)
-                    if resp.status_code == 200:
-                        id_list = resp.json().get("esearchresult", {}).get("idlist", [])
-                        break
-                    elif resp.status_code == 429:
-                        logger.warning("NCBI rate limit 429 encountered, cooling down...")
-                        import asyncio
-                        await asyncio.sleep(1.0)
-            except Exception as e:
-                logger.warning(f"NCBI search attempt {attempt + 1} failed | error={e}")
-                if attempt == 2:
-                    return None
-                import asyncio
-                await asyncio.sleep(0.5 * (attempt + 1))
-        else:
-            return None
-
+        data = await self._request_json(self.ESEARCH_URL, params=params) or {}
+        id_list = data.get("esearchresult", {}).get("idlist", [])
         if not id_list:
             return None
 
@@ -535,33 +395,14 @@ class EnsemblAdapter(BaseBioAdapter):
         self.headers = ClientConfig.get_headers(self.email)
         self.rate_limiter = AsyncRateLimiter(requests_per_second=RateLimitConfig.ENSEMBL_RPS)
 
-    async def _get_json(self, endpoint: str, params: Optional[Dict[str, Any]] = None, max_retries: int = 4) -> Optional[Any]:
-        """Perform resilient GET request to Ensembl REST API with rate-limiting and backoff."""
-        url = f"{self.BASE_URL}{endpoint}"
-        import asyncio
-        for attempt in range(max_retries):
-            await self.rate_limiter.acquire()
-            async with httpx.AsyncClient(timeout=RateLimitConfig.ENSEMBL_TIMEOUT_SEC) as client:
-                try:
-                    resp = await client.get(url, params=params, headers=self.headers)
-                    if resp.status_code == 200:
-                        return resp.json()
-                    elif resp.status_code == 429:
-                        logger.warning(f"Ensembl 429 rate limit hit on attempt {attempt + 1}, cooling down...")
-                        await asyncio.sleep(1.0 * (attempt + 1))
-                    elif resp.status_code in (500, 502, 503, 504):
-                        logger.warning(f"Ensembl server error {resp.status_code} on attempt {attempt + 1} | url={url}")
-                        await asyncio.sleep(0.8 * (attempt + 1))
-                    elif resp.status_code in (404, 400):
-                        return None
-                    else:
-                        logger.warning(f"Ensembl unexpected status {resp.status_code} on attempt {attempt + 1} | url={url}")
-                except Exception as e:
-                    logger.warning(f"Ensembl request attempt {attempt + 1} failed | url={url} error={e}")
-                    if attempt == max_retries - 1:
-                        return None
-                    await asyncio.sleep(0.8 * (attempt + 1))
-        return None
+    async def _get_json(self, endpoint: str, params: Optional[Dict[str, Any]] = None, attempts: int = 3) -> Optional[Any]:
+        """GET an Ensembl REST endpoint. Returns None if the entity does not exist."""
+        return await self._request_json(
+            f"{self.BASE_URL}{endpoint}",
+            params=params,
+            timeout=RateLimitConfig.ENSEMBL_TIMEOUT_SEC,
+            attempts=attempts,
+        )
 
     def _parse_gene_data(self, data: Dict[str, Any]) -> GeneEntity:
         ensembl_id = data.get("id")
@@ -627,7 +468,10 @@ class EnsemblAdapter(BaseBioAdapter):
             )
 
         # Default taxon_id heuristic
-        taxon_id = 9606 if "homo" in species.lower() else (10090 if "mus" in species.lower() else 0)
+        species_lower = species.lower()
+        taxon_id = 9606 if species_lower.startswith("homo sapiens") else (
+            10090 if species_lower.startswith("mus musculus") else 0
+        )
 
         # Sanitize description and extract HGNC ID if embedded e.g. [Source:HGNC Symbol;Acc:HGNC:11998]
         hgnc_id = None
@@ -659,21 +503,29 @@ class EnsemblAdapter(BaseBioAdapter):
 
         endpoint = f"/lookup/id/{ensembl_id.upper()}"
         params = {"expand": "1" if expand else "0"}
-        data = await self._get_json(endpoint, params=params)
-
-        # Fallback: if expand=1 triggers server error 500, fetch compact model and enrich transcripts via symbol
-        if not data and expand:
+        try:
+            data = await self._get_json(endpoint, params=params)
+        except UpstreamError:
+            if not expand:
+                raise
+            # expand=1 can fail server-side for large genes: use the compact model and
+            # take the transcripts from the symbol endpoint
             logger.info(f"Ensembl expand=1 lookup failed for {ensembl_id}; attempting compact lookup with symbol fallback")
             data = await self._get_json(endpoint, params={"expand": "0"})
-            if data:
-                gene = self._parse_gene_data(data)
-                # Attempt transcript enrichment via fetch_by_symbol if symbol is available
-                if gene.symbol and gene.symbol != gene.ensembl_gene_id:
-                    symbol_gene = await self.fetch_by_symbol(species=data.get("species", "homo_sapiens"), symbol=gene.symbol, expand=True)
-                    if symbol_gene and symbol_gene.transcripts:
-                        gene.transcripts = symbol_gene.transcripts
+            if not data:
+                return None
+            gene = self._parse_gene_data(data)
+            if gene.symbol != gene.ensembl_gene_id:
+                try:
+                    symbol_gene = await self.fetch_by_symbol(species=data.get("species", "homo_sapiens"), symbol=gene.symbol)
+                except UpstreamError:
+                    symbol_gene = None
+                if symbol_gene and symbol_gene.ensembl_gene_id == gene.ensembl_gene_id:
+                    gene.transcripts = symbol_gene.transcripts
+            # Without transcripts the model is incomplete: return it but do not cache it
+            if gene.transcripts:
                 self.cache.set("ensembl", cache_key, gene.model_dump())
-                return gene
+            return gene
 
         if not data:
             return None
@@ -743,7 +595,11 @@ class EnsemblAdapter(BaseBioAdapter):
 
         endpoint = f"/homology/id/{source_slug}/{gene_id.upper()}"
         params = {"target_species": target_slug, "type": "orthologues"}
-        data = await self._get_json(endpoint, params=params)
+        outage: Optional[UpstreamError] = None
+        try:
+            data = await self._get_json(endpoint, params=params)
+        except UpstreamError as e:
+            data, outage = None, e
 
         # Fallback: if /homology/id fails due to Ensembl server 500/503, try /homology/symbol
         if not data:
@@ -757,7 +613,10 @@ class EnsemblAdapter(BaseBioAdapter):
                 logger.info(f"Ensembl homology/id failed; attempting fallback via homology/symbol/{source_slug}/{symbol}")
                 symbol_ep = f"/homology/symbol/{source_slug}/{symbol.upper()}"
                 data = await self._get_json(symbol_ep, params=params)
+                outage = None
 
+        if outage:
+            raise outage
         if not data:
             return []
 
@@ -832,27 +691,8 @@ class MGIAdapter(BaseBioAdapter):
             return GeneEntity(**cached)
 
         url = f"{self.ALLIANCE_API_URL}/{clean_id}"
-        data = None
-        for attempt in range(3):
-            await self.rate_limiter.acquire()
-            async with httpx.AsyncClient(timeout=RateLimitConfig.MGI_TIMEOUT_SEC) as client:
-                try:
-                    resp = await client.get(url, headers=self.headers)
-                    if resp.status_code == 200:
-                        data = resp.json()
-                        break
-                    elif resp.status_code in (404, 400):
-                        return None
-                    elif resp.status_code == 429:
-                        import asyncio
-                        await asyncio.sleep(1.0)
-                except Exception as e:
-                    logger.warning(f"MGI AGR lookup attempt {attempt + 1} failed | id={clean_id} error={e}")
-                    if attempt == 2:
-                        return None
-                    import asyncio
-                    await asyncio.sleep(0.5 * (attempt + 1))
-        else:
+        data = await self._request_json(url, timeout=RateLimitConfig.MGI_TIMEOUT_SEC)
+        if not data:
             return None
 
         gene_obj = data.get("gene", {})
@@ -954,16 +794,8 @@ class GeneOntologyAdapter(BaseBioAdapter):
             return cached
 
         url = f"{self.BASE_URL}/ontology/go/terms/{clean_id}"
-        await self.rate_limiter.acquire()
-        try:
-            async with httpx.AsyncClient(timeout=RateLimitConfig.QUICKGO_TIMEOUT_SEC) as client:
-                resp = await client.get(url, headers=self.headers)
-                if resp.status_code != 200:
-                    logger.warning("QuickGO term fetch failed | id=%s status=%d", clean_id, resp.status_code)
-                    return None
-                data = resp.json()
-        except Exception as e:
-            logger.error("QuickGO term fetch exception | id=%s error=%s", clean_id, str(e))
+        data = await self._request_json(url, timeout=RateLimitConfig.QUICKGO_TIMEOUT_SEC)
+        if not data:
             return None
 
         results = data.get("results", [])
@@ -1011,24 +843,7 @@ class GeneOntologyAdapter(BaseBioAdapter):
             params["aspect"] = aspect
 
         url = f"{self.BASE_URL}/annotation/search"
-        data = None
-        for attempt in range(3):
-            await self.rate_limiter.acquire()
-            try:
-                async with httpx.AsyncClient(timeout=RateLimitConfig.QUICKGO_TIMEOUT_SEC) as client:
-                    resp = await client.get(url, params=params, headers=self.headers)
-                    if resp.status_code == 200:
-                        data = resp.json()
-                        break
-                    logger.warning("QuickGO annotation search attempt %d failed | gene_product=%s status=%d", attempt + 1, clean_id, resp.status_code)
-            except Exception as e:
-                logger.warning("QuickGO annotation search attempt %d exception | gene_product=%s error=%s", attempt + 1, clean_id, str(e))
-                if attempt == 2:
-                    logger.error("QuickGO annotation search failed after 3 attempts | gene_product=%s", clean_id)
-                    return []
-                import asyncio
-                await asyncio.sleep(0.5)
-
+        data = await self._request_json(url, params=params, timeout=RateLimitConfig.QUICKGO_TIMEOUT_SEC)
         if not data:
             return []
 
@@ -1067,34 +882,26 @@ class GeneOntologyAdapter(BaseBioAdapter):
 
         # Batch resolve term names if missing from annotation payload
         missing_names_ids = list({a.go_id for a in annotations if not a.name})
-        if missing_names_ids:
+        names_complete = True
+        # Query in batches of up to 50 terms
+        term_names_map: Dict[str, str] = {}
+        for i in range(0, len(missing_names_ids), 50):
+            terms_url = f"{self.BASE_URL}/ontology/go/terms/{','.join(missing_names_ids[i:i + 50])}"
             try:
-                # Query in batches of up to 50 terms
-                term_names_map: Dict[str, str] = {}
-                chunk_size = 50
-                for i in range(0, len(missing_names_ids), chunk_size):
-                    chunk = missing_names_ids[i:i + chunk_size]
-                    joined_ids = ",".join(chunk)
-                    terms_url = f"{self.BASE_URL}/ontology/go/terms/{joined_ids}"
-                    await self.rate_limiter.acquire()
-                    async with httpx.AsyncClient(timeout=RateLimitConfig.QUICKGO_TIMEOUT_SEC) as client:
-                        terms_resp = await client.get(terms_url, headers=self.headers)
-                        if terms_resp.status_code == 200:
-                            t_data = terms_resp.json()
-                            for t_item in t_data.get("results", []):
-                                tid = t_item.get("id")
-                                tname = t_item.get("name")
-                                if tid and tname:
-                                    term_names_map[tid] = tname
+                t_data = await self._request_json(terms_url, timeout=RateLimitConfig.QUICKGO_TIMEOUT_SEC)
+            except UpstreamError as e:
+                logger.warning("QuickGO term names unavailable | gene_product=%s error=%s", clean_id, e)
+                names_complete = False
+                break
+            for t_item in (t_data or {}).get("results", []):
+                if t_item.get("id") and t_item.get("name"):
+                    term_names_map[t_item["id"]] = t_item["name"]
+        for a in annotations:
+            a.name = a.name or term_names_map.get(a.go_id)
 
-                for a in annotations:
-                    if not a.name and a.go_id in term_names_map:
-                        a.name = term_names_map[a.go_id]
-            except Exception as e:
-                logger.debug("QuickGO term name batch enrichment skipped | error=%s", str(e))
-
-        # Cache results as list of dicts
-        self.cache.set("go", cache_key, [a.model_dump() for a in annotations])
+        # Cache results as list of dicts, unless term names are missing because of an outage
+        if names_complete:
+            self.cache.set("go", cache_key, [a.model_dump() for a in annotations])
         return annotations
 
 
@@ -1129,18 +936,7 @@ class ReactomeAdapter(BaseBioAdapter):
             return [PathwayEntity(**item) for item in cached if isinstance(item, dict)]
 
         url = f"{self.BASE_URL}/data/mapping/UniProt/{clean_acc}/pathways"
-        await self.rate_limiter.acquire()
-        try:
-            async with httpx.AsyncClient(timeout=RateLimitConfig.REACTOME_TIMEOUT_SEC) as client:
-                resp = await client.get(url, headers=self.headers)
-                if resp.status_code != 200:
-                    logger.warning("Reactome pathway mapping failed | acc=%s status=%d", clean_acc, resp.status_code)
-                    return []
-                raw_data = resp.json()
-        except Exception as e:
-            logger.error("Reactome pathway mapping exception | acc=%s error=%s", clean_acc, str(e))
-            return []
-
+        raw_data = await self._request_json(url, timeout=RateLimitConfig.REACTOME_TIMEOUT_SEC)
         if not isinstance(raw_data, list):
             return []
 
@@ -1189,18 +985,7 @@ class ReactomeAdapter(BaseBioAdapter):
             return cached
 
         url = f"{self.BASE_URL}/data/query/{clean_id}"
-        await self.rate_limiter.acquire()
-        try:
-            async with httpx.AsyncClient(timeout=RateLimitConfig.REACTOME_TIMEOUT_SEC) as client:
-                resp = await client.get(url, headers=self.headers)
-                if resp.status_code != 200:
-                    logger.warning("Reactome pathway query failed | st_id=%s status=%d", clean_id, resp.status_code)
-                    return None
-                data = resp.json()
-        except Exception as e:
-            logger.error("Reactome pathway query exception | st_id=%s error=%s", clean_id, str(e))
-            return None
-
+        data = await self._request_json(url, timeout=RateLimitConfig.REACTOME_TIMEOUT_SEC)
         if not isinstance(data, dict):
             return None
 
@@ -1265,16 +1050,7 @@ class MondoAdapter(BaseBioAdapter):
         url = f"{self.BASE_URL}/ontologies/mondo/terms"
         params = {"iri": iri}
 
-        await self.rate_limiter.acquire()
-        try:
-            async with httpx.AsyncClient(timeout=RateLimitConfig.MONDO_TIMEOUT_SEC) as client:
-                resp = await client.get(url, params=params, headers=self.headers)
-                if resp.status_code != 200:
-                    return None
-                data = resp.json()
-        except Exception as e:
-            logger.warning("Mondo term lookup exception | id=%s error=%s", clean_id, str(e))
-            return None
+        data = await self._request_json(url, params=params, timeout=RateLimitConfig.MONDO_TIMEOUT_SEC) or {}
 
         terms = data.get("_embedded", {}).get("terms", [])
         if not terms:
@@ -1322,16 +1098,7 @@ class MondoAdapter(BaseBioAdapter):
             "queryFields": "label,synonym"
         }
 
-        await self.rate_limiter.acquire()
-        try:
-            async with httpx.AsyncClient(timeout=RateLimitConfig.MONDO_TIMEOUT_SEC) as client:
-                resp = await client.get(url, params=params, headers=self.headers)
-                if resp.status_code != 200:
-                    return []
-                data = resp.json()
-        except Exception as e:
-            logger.warning("Mondo search exception | query=%s error=%s", clean_query, str(e))
-            return []
+        data = await self._request_json(url, params=params, timeout=RateLimitConfig.MONDO_TIMEOUT_SEC) or {}
 
         docs = data.get("response", {}).get("docs", [])
         results: List[DiseaseEntity] = []
@@ -1421,19 +1188,14 @@ class OpenTargetsAdapter(BaseBioAdapter):
             }
         }
 
-        await self.rate_limiter.acquire()
-        try:
-            async with httpx.AsyncClient(timeout=RateLimitConfig.OPENTARGETS_TIMEOUT_SEC) as client:
-                resp = await client.post(self.GRAPHQL_URL, json=payload, headers=self.headers)
-                if resp.status_code != 200:
-                    logger.warning("OpenTargets GraphQL error | status=%d body=%s", resp.status_code, resp.text[:200])
-                    return TargetAssociationContext(query=clean_id, ensembl_gene_id=clean_id, symbol=symbol)
-                res_data = resp.json()
-        except Exception as e:
-            logger.warning("OpenTargets request exception | target=%s error=%s", clean_id, str(e))
-            return TargetAssociationContext(query=clean_id, ensembl_gene_id=clean_id, symbol=symbol)
+        res_data = await self._request_json(
+            self.GRAPHQL_URL, json_body=payload, timeout=RateLimitConfig.OPENTARGETS_TIMEOUT_SEC, not_found=()
+        )
+        # GraphQL reports failures in the body with HTTP 200
+        if res_data.get("errors"):
+            raise UpstreamError(self.name, f"GraphQL error: {str(res_data['errors'])[:200]}")
 
-        target_data = res_data.get("data", {}).get("target")
+        target_data = (res_data.get("data") or {}).get("target")
         if not target_data:
             return TargetAssociationContext(query=clean_id, ensembl_gene_id=clean_id, symbol=symbol)
 
@@ -1567,17 +1329,9 @@ class LiteratureAdapter(BaseBioAdapter):
             "resultType": "core"
         }
 
-        await self.rate_limiter.acquire()
-        try:
-            async with httpx.AsyncClient(timeout=RateLimitConfig.EUROPEPMC_TIMEOUT_SEC) as client:
-                resp = await client.get(url, params=params, headers=self.headers)
-                if resp.status_code != 200:
-                    logger.warning("Europe PMC id query failed | query=%s status=%d", query_str, resp.status_code)
-                    return None
-                data = resp.json()
-        except Exception as e:
-            logger.warning("Europe PMC id query exception | query=%s error=%s", query_str, str(e))
-            return None
+        data = await self._request_json(
+            url, params=params, timeout=RateLimitConfig.EUROPEPMC_TIMEOUT_SEC, not_found=()
+        )
 
         results = data.get("resultList", {}).get("result", [])
         if not results:
@@ -1613,17 +1367,9 @@ class LiteratureAdapter(BaseBioAdapter):
             "sort": "CITED desc"
         }
 
-        await self.rate_limiter.acquire()
-        try:
-            async with httpx.AsyncClient(timeout=RateLimitConfig.EUROPEPMC_TIMEOUT_SEC) as client:
-                resp = await client.get(url, params=params, headers=self.headers)
-                if resp.status_code != 200:
-                    logger.warning("Europe PMC search failed | query=%s status=%d", formatted_query, resp.status_code)
-                    return LiteratureContext(query=clean_query, total_hits=0, publications=[])
-                data = resp.json()
-        except Exception as e:
-            logger.warning("Europe PMC search exception | query=%s error=%s", formatted_query, str(e))
-            return LiteratureContext(query=clean_query, total_hits=0, publications=[])
+        data = await self._request_json(
+            url, params=params, timeout=RateLimitConfig.EUROPEPMC_TIMEOUT_SEC, not_found=()
+        )
 
         total_count = int(data.get("hitCount", 0))
         raw_items = data.get("resultList", {}).get("result", [])

@@ -1,8 +1,11 @@
 """MCPServer stdio server exposing BioContext tools to AI/LLM clients."""
 
-import asyncio
+import functools
+import json
+
 from mcp.server.mcpserver import MCPServer
-from biocontext.resolver import EntityResolver
+from biocontext.base import UpstreamError
+from biocontext.resolver import EntityResolver, raise_if_unavailable
 from biocontext.schemas import ResolutionResult
 
 # Initialize MCP Server (mcp >= 2.x)
@@ -10,7 +13,21 @@ mcp = MCPServer("BioContext")
 resolver = EntityResolver()
 
 
+def report_upstream_errors(func):
+    """Return an explicit JSON error when an upstream database does not answer."""
+
+    @functools.wraps(func)
+    async def wrapper(*args, **kwargs):
+        try:
+            return await func(*args, **kwargs)
+        except UpstreamError as e:
+            return json.dumps({"status": "upstream_error", "source": e.source, "error": str(e)}, indent=2)
+
+    return wrapper
+
+
 @mcp.tool()
+@report_upstream_errors
 async def resolve_gene(
     query: str,
     taxon_id: int = 9606,
@@ -38,6 +55,7 @@ async def resolve_gene(
 
 
 @mcp.tool()
+@report_upstream_errors
 async def get_protein_info(accession: str) -> str:
     """Fetch structured protein details from UniProt by primary accession.
 
@@ -54,6 +72,7 @@ async def get_protein_info(accession: str) -> str:
 
 
 @mcp.tool()
+@report_upstream_errors
 async def batch_resolve_genes(
     queries: list[str],
     taxon_id: int = 9606,
@@ -74,6 +93,7 @@ async def batch_resolve_genes(
 
 
 @mcp.tool()
+@report_upstream_errors
 async def get_transcripts(query: str, species: str = "homo_sapiens") -> str:
     """Fetch transcripts, canonical isoform, and exon structures from Ensembl.
 
@@ -97,6 +117,7 @@ async def get_transcripts(query: str, species: str = "homo_sapiens") -> str:
 
 
 @mcp.tool()
+@report_upstream_errors
 async def find_orthologs(
     query: str,
     target_species: str = "mus_musculus",
@@ -121,6 +142,7 @@ async def find_orthologs(
 
 
 @mcp.tool()
+@report_upstream_errors
 async def get_mouse_gene(query: str) -> str:
     """Resolve mouse gene details and MGI identifiers (Mus musculus).
 
@@ -137,13 +159,15 @@ async def get_mouse_gene(query: str) -> str:
             return gene.model_dump_json(indent=2)
 
     res = await resolver.resolve(query=clean_q, taxon_id=10090)
-    if res and res.resolved_entity:
+    raise_if_unavailable(res)
+    if res.resolved_entity:
         return res.resolved_entity.model_dump_json(indent=2)
 
     return '{"status": "not_found", "query": "%s", "taxon_id": 10090}' % clean_q
 
 
 @mcp.tool()
+@report_upstream_errors
 async def annotate_function(
     query: str,
     taxon_id: int = 9606,
@@ -174,6 +198,7 @@ async def annotate_function(
 
 
 @mcp.tool()
+@report_upstream_errors
 async def get_go_term(go_id: str) -> str:
     """Fetch metadata and functional definition for a Gene Ontology (GO) term ID.
 
@@ -187,11 +212,11 @@ async def get_go_term(go_id: str) -> str:
     if not term:
         return '{"status": "not_found", "go_id": "%s"}' % go_id
 
-    import json
     return json.dumps(term, indent=2)
 
 
 @mcp.tool()
+@report_upstream_errors
 async def get_pathways(
     query: str,
     taxon_id: int = 9606,
@@ -222,6 +247,7 @@ async def get_pathways(
 
 
 @mcp.tool()
+@report_upstream_errors
 async def get_pathway_details(st_id: str) -> str:
     """Fetch detailed information for a Reactome pathway by its stable identifier.
 
@@ -235,11 +261,11 @@ async def get_pathway_details(st_id: str) -> str:
     if not details:
         return '{"status": "not_found", "st_id": "%s"}' % st_id
 
-    import json
     return json.dumps(details, indent=2)
 
 
 @mcp.tool()
+@report_upstream_errors
 async def resolve_disease(query: str, limit: int = 5) -> str:
     """Resolve a disease name, synonym, or MONDO identifier against the MONDO Disease Ontology.
 
@@ -251,11 +277,11 @@ async def resolve_disease(query: str, limit: int = 5) -> str:
         JSON string containing the list of resolved disease entities with MONDO IDs, definitions, and cross-references.
     """
     diseases = await resolver.resolve_disease(query=query, limit=limit)
-    import json
     return json.dumps([d.model_dump() for d in diseases], indent=2)
 
 
 @mcp.tool()
+@report_upstream_errors
 async def get_target_diseases(gene: str, limit: int = 10) -> str:
     """Fetch evidence-backed therapeutic target-disease associations from Open Targets Platform.
 
@@ -274,6 +300,7 @@ async def get_target_diseases(gene: str, limit: int = 10) -> str:
 
 
 @mcp.tool()
+@report_upstream_errors
 async def get_supporting_publications(query: str, limit: int = 5) -> str:
     """Fetch authoritative supporting scientific literature from Europe PMC / PubMed.
 
@@ -289,6 +316,7 @@ async def get_supporting_publications(query: str, limit: int = 5) -> str:
 
 
 @mcp.tool()
+@report_upstream_errors
 async def get_publication_details(identifier: str) -> str:
     """Fetch detailed metadata for a specific scientific paper by PMID, PMCID, or DOI.
 
@@ -306,6 +334,7 @@ async def get_publication_details(identifier: str) -> str:
 
 
 @mcp.tool()
+@report_upstream_errors
 async def build_entity_subgraph(
     query: str,
     taxon_id: int = 9606,
@@ -349,6 +378,7 @@ async def build_entity_subgraph(
 
 
 @mcp.tool()
+@report_upstream_errors
 async def traverse_biological_graph(
     source_query: str,
     target_query: str,
@@ -373,7 +403,6 @@ async def traverse_biological_graph(
     Returns:
         JSON string with paths, matched targets, and warnings. On invalid input, a JSON object with an 'error' field.
     """
-    import json
     from biocontext.graph.models import NodeType
     from biocontext.graph.traversal import TraversalEngine
 

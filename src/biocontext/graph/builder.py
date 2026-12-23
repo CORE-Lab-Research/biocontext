@@ -17,7 +17,7 @@ from biocontext.graph.models import (
 )
 from biocontext.graph.store import InMemoryGraphStore
 from biocontext.logging import get_logger
-from biocontext.resolver import EntityResolver
+from biocontext.resolver import EntityResolver, outage_reasons
 from biocontext.schemas import ResolutionResult
 
 logger = get_logger("graph.builder")
@@ -69,6 +69,8 @@ class KnowledgeGraphBuilder:
         warnings: List[str] = []
 
         res: ResolutionResult = await self.resolver.resolve(query=query, taxon_id=taxon_id)
+        outages = outage_reasons(res)
+        warnings.extend(f"{r.source} did not answer while resolving the seed: {r.details}" for r in outages)
         if not res.resolved_entity:
             unresolved_node = GraphNode(
                 id=f"unresolved:{query}",
@@ -154,11 +156,14 @@ class KnowledgeGraphBuilder:
         protein_anchor_id = f"protein:{primary_accession}" if primary_accession else None
         anchor_id = protein_anchor_id if protein_anchor_id and store.get_node(protein_anchor_id) else gene_node_id
 
+        # A missing ID after an outage is a failure, not a property of the gene
+        missing_id_status = "failed" if outages else "skipped"
+
         # Pathways (Reactome)
         if not include_pathways:
             layer_status[LAYER_PATHWAYS] = "skipped"
         elif not primary_accession:
-            layer_status[LAYER_PATHWAYS] = "skipped: no UniProt accession for gene"
+            layer_status[LAYER_PATHWAYS] = f"{missing_id_status}: no UniProt accession for gene"
         else:
             try:
                 p_ctx = await self.resolver.get_pathways(primary_accession)
@@ -196,7 +201,7 @@ class KnowledgeGraphBuilder:
         if not include_go:
             layer_status[LAYER_GO] = "skipped"
         elif not primary_accession:
-            layer_status[LAYER_GO] = "skipped: no UniProt accession for gene"
+            layer_status[LAYER_GO] = f"{missing_id_status}: no UniProt accession for gene"
         else:
             try:
                 go_ctx = await self.resolver.annotate_gene(primary_accession, max_terms_per_aspect=2)
@@ -243,7 +248,7 @@ class KnowledgeGraphBuilder:
         if not include_diseases:
             layer_status[LAYER_DISEASES] = "skipped"
         elif not gene.ensembl_gene_id:
-            layer_status[LAYER_DISEASES] = "skipped: no Ensembl gene ID for gene"
+            layer_status[LAYER_DISEASES] = f"{missing_id_status}: no Ensembl gene ID for gene"
         else:
             try:
                 target_diseases = await self.resolver.get_target_diseases(gene.ensembl_gene_id)

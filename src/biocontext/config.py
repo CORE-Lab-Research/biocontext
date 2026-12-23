@@ -5,6 +5,8 @@ Allows easy inspection, auditing, and addition of new CLI commands and rules fro
 import os
 from typing import Any, Dict, List, Optional
 
+from biocontext._version import __version__
+
 
 class ScoringConfig:
     """Confidence scoring weights and penalties for entity resolution."""
@@ -52,7 +54,7 @@ class RateLimitConfig:
 class ClientConfig:
     """Outbound client identity and contact information for external APIs."""
     DEFAULT_TOOL: str = "biocontext"
-    DEFAULT_USER_AGENT: str = "BioContext/0.1.0 (https://github.com/CORE-Lab-Research/biocontext)"
+    DEFAULT_USER_AGENT: str = f"BioContext/{__version__} (https://github.com/CORE-Lab-Research/biocontext)"
 
     @classmethod
     def get_email(cls, email: Optional[str] = None) -> Optional[str]:

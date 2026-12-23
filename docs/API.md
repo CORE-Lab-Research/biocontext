@@ -193,6 +193,19 @@ Start the server using: `biocontext api --port 8000 [--cors-origin "http://local
 - `SubGraphContext.layer_status` records the execution status of each subgraph layer (`ok`, `empty`, `skipped: <reason>`, or `failed: <reason>`).
 - `SubGraphContext.warnings` and `TraversalResult.warnings` transparently list any upstream adapter failures or unresolved seeds.
 
+### Upstream Outages
+An empty result means the source has no data. A source that does not answer after retries is reported explicitly:
+
+| Interface | Signal |
+| :--- | :--- |
+| Python SDK | Raises `biocontext.UpstreamError` |
+| MCP tools | `{"status": "upstream_error", "source": ..., "error": ...}` |
+| CLI | Same JSON object, exit code `3` |
+| REST API | HTTP `502` with an `error` message |
+| `resolve_gene`, batch, `/v1/gene` | Normal result with `upstream_unavailable` or `enrichment_incomplete` in `match_reasons`; not cached |
+
+An `unresolved` result that carries `upstream_unavailable` means the entity could not be checked, not that it does not exist.
+
 ### Documented Limitations
 - **Traversal Direction**: Currently explores outgoing edges from the seed entity.
 - **Seed Types**: Subgraph generation seeds from gene symbols (with protein expansion); arbitrary disease-seeded graph construction is planned for future versions.

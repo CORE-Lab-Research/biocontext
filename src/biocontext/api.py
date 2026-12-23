@@ -16,12 +16,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, Optional
 
 from biocontext import BioContext
+from biocontext._version import __version__
+from biocontext.base import UpstreamError
 from biocontext.graph.models import NodeType
 from biocontext.logging import get_logger
 
 logger = get_logger("api")
 
-API_VERSION = "1.0.1"
+API_VERSION = __version__
 REQUEST_TIMEOUT_SEC = 120.0
 MAX_PATH_PARAM_LEN = 200
 
@@ -111,6 +113,9 @@ class BioContextAPIHandler(BaseHTTPRequestHandler):
             self._route()
         except ApiError as e:
             self._send_json({"error": str(e), "status_code": e.status}, status=e.status)
+        except UpstreamError as e:
+            logger.warning("Upstream failure | path=%s error=%s", self.path, e)
+            self._send_json({"error": str(e), "status_code": HTTPStatus.BAD_GATEWAY}, status=HTTPStatus.BAD_GATEWAY)
         except Exception as e:
             logger.error("Unhandled API error | path=%s error=%s", self.path, e, exc_info=True)
             self._send_json(
