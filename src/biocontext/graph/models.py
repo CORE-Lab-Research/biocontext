@@ -4,6 +4,8 @@ from enum import Enum
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
+from biocontext.provenance import SourceProvenance
+
 
 class NodeType(str, Enum):
     """Categorical types of biological entities in the Knowledge Graph."""
@@ -31,11 +33,9 @@ class EdgeType(str, Enum):
     ORTHOLOG_OF = "ortholog_of"
 
 
-class Provenance(BaseModel):
+class Provenance(SourceProvenance):
     """Audit trail and confidence metadata for graph nodes and edges."""
-    source_database: str = Field(..., description="Authoritative primary source (e.g. HGNC, UniProt, Reactome, OpenTargets)")
     confidence: Optional[float] = Field(None, ge=0.0, le=1.0, description="Measured confidence or association score (0.0-1.0). None when the source provides no score.")
-    source_id: Optional[str] = Field(None, description="Identifier in source database (e.g. HGNC:11998, R-HSA-5357801)")
     evidence_code: Optional[str] = Field(None, description="Experimental evidence code if applicable (e.g. IDA, IEA)")
 
 

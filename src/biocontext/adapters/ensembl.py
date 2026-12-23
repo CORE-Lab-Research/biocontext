@@ -4,7 +4,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 from biocontext.adapters._url import quote_path
-from biocontext.base import AsyncRateLimiter, BaseBioAdapter, SQLiteCache, UpstreamError
+from biocontext.base import AsyncRateLimiter, BaseBioAdapter, SourceResponse, SQLiteCache, UpstreamError
 from biocontext.config import ClientConfig, RateLimitConfig
 from biocontext.logging import get_logger
 from biocontext.schemas import ExonEntity, GeneEntity, GenomicLocation, OrthologEntity, TranscriptEntity
@@ -24,7 +24,11 @@ class EnsemblAdapter(BaseBioAdapter):
         /homology/symbol and from expand=1 to expand=0) combined with increasing retry delays on HTTP 500/503.
     """
 
+    CACHE_NAMESPACE = "ensembl"
+    # https://www.ensembl.org/info/about/legal/disclaimer.html
+    LICENCE = "No restrictions placed by Ensembl; third-party constraints may apply"
     BASE_URL = "https://rest.ensembl.org"
+    VERSION_URL = "https://rest.ensembl.org/info/data?content-type=application/json"
 
     def __init__(self, cache: Optional[SQLiteCache] = None, email: Optional[str] = None):
         super().__init__(name="Ensembl", cache=cache)
@@ -32,17 +36,24 @@ class EnsemblAdapter(BaseBioAdapter):
         self.headers = ClientConfig.get_headers(self.email)
         self.rate_limiter = AsyncRateLimiter(requests_per_second=RateLimitConfig.ENSEMBL_RPS)
 
-    async def _get_json(self, endpoint: str, params: Optional[Dict[str, Any]] = None, attempts: int = 3) -> Optional[Any]:
+    def _parse_version(self, data: Any) -> Optional[str]:
+        return str(max(data["releases"]))
+
+    async def _get(self, endpoint: str, params: Optional[Dict[str, Any]] = None) -> Optional[SourceResponse]:
         """GET an Ensembl REST endpoint. Returns None if the entity does not exist."""
-        return await self._request_json(
+        response = await self.fetch(
             f"{self.BASE_URL}{endpoint}",
             params=params,
             timeout=RateLimitConfig.ENSEMBL_TIMEOUT_SEC,
-            attempts=attempts,
         )
+        return response if response and response.data else None
 
-    def _parse_gene_data(self, data: Dict[str, Any]) -> GeneEntity:
+    def normalize(self, record: Dict[str, Any]) -> Optional[GeneEntity]:
+        """Convert an Ensembl gene lookup to a gene."""
+        data = record
         ensembl_id = data.get("id")
+        if not ensembl_id:
+            return None
         symbol = data.get("display_name") or ensembl_id
         description = data.get("description")
         biotype = data.get("biotype")
@@ -131,62 +142,61 @@ class EnsemblAdapter(BaseBioAdapter):
             transcripts=transcripts
         )
 
+    def _gene(self, response: Optional[SourceResponse]) -> Optional[GeneEntity]:
+        gene = self.normalize(response.data) if response else None
+        return self.attach_provenance(gene, response, gene.ensembl_gene_id) if gene else None
+
     async def fetch_by_id(self, ensembl_id: str, expand: bool = True) -> Optional[GeneEntity]:
         """Fetch gene model and transcript annotations by Ensembl Gene ID (e.g. ENSG00000141510)."""
         cache_key = f"id:{ensembl_id.upper()}:expand={expand}"
-        cached = self.cache.get("ensembl", cache_key)
+        cached = self._cache_get(cache_key)
         if cached:
             return GeneEntity(**cached)
 
         endpoint = f"/lookup/id/{quote_path(ensembl_id.upper())}"
         params = {"expand": "1" if expand else "0"}
         try:
-            data = await self._get_json(endpoint, params=params)
+            response = await self._get(endpoint, params=params)
         except UpstreamError:
             if not expand:
                 raise
             # expand=1 can fail server-side for large genes: use the compact model and
             # take the transcripts from the symbol endpoint
             logger.info(f"Ensembl expand=1 lookup failed for {ensembl_id}; attempting compact lookup with symbol fallback")
-            data = await self._get_json(endpoint, params={"expand": "0"})
-            if not data:
+            response = await self._get(endpoint, params={"expand": "0"})
+            gene = self._gene(response)
+            if not gene:
                 return None
-            gene = self._parse_gene_data(data)
             if gene.symbol != gene.ensembl_gene_id:
                 try:
-                    symbol_gene = await self.fetch_by_symbol(species=data.get("species", "homo_sapiens"), symbol=gene.symbol)
+                    symbol_gene = await self.fetch_by_symbol(species=response.data.get("species", "homo_sapiens"), symbol=gene.symbol)
                 except UpstreamError:
                     symbol_gene = None
                 if symbol_gene and symbol_gene.ensembl_gene_id == gene.ensembl_gene_id:
                     gene.transcripts = symbol_gene.transcripts
             # Without transcripts the model is incomplete: return it but do not cache it
             if gene.transcripts:
-                self.cache.set("ensembl", cache_key, gene.model_dump())
+                self._cache_set(cache_key, gene.model_dump())
             return gene
 
-        if not data:
-            return None
-
-        gene = self._parse_gene_data(data)
-        self.cache.set("ensembl", cache_key, gene.model_dump())
+        gene = self._gene(response)
+        if gene:
+            self._cache_set(cache_key, gene.model_dump())
         return gene
 
     async def fetch_by_symbol(self, species: str, symbol: str, expand: bool = True) -> Optional[GeneEntity]:
         """Fetch gene model and coordinates by species and approved symbol (e.g. 'homo_sapiens', 'TP53')."""
         species_slug = species.lower().replace(" ", "_")
         cache_key = f"symbol:{species_slug}:{symbol.upper()}:expand={expand}"
-        cached = self.cache.get("ensembl", cache_key)
+        cached = self._cache_get(cache_key)
         if cached:
             return GeneEntity(**cached)
 
         endpoint = f"/lookup/symbol/{quote_path(species_slug)}/{quote_path(symbol.upper())}"
         params = {"expand": "1" if expand else "0"}
-        data = await self._get_json(endpoint, params=params)
-        if not data:
-            return None
-
-        gene = self._parse_gene_data(data)
-        self.cache.set("ensembl", cache_key, gene.model_dump())
+        gene = self._gene(await self._get(endpoint, params=params))
+        if gene:
+            self._cache_set(cache_key, gene.model_dump())
         return gene
 
     async def resolve_gene(self, query: str, taxon_id: int = 9606) -> Optional[Dict[str, Any]]:
@@ -226,7 +236,7 @@ class EnsemblAdapter(BaseBioAdapter):
             gene_id = gene.ensembl_gene_id
 
         cache_key = f"orthologs:{source_slug}:{gene_id.upper()}:{target_slug}"
-        cached = self.cache.get("ensembl", cache_key)
+        cached = self._cache_get(cache_key)
         if cached and "items" in cached:
             return [OrthologEntity(**item) for item in cached["items"]]
 
@@ -234,12 +244,12 @@ class EnsemblAdapter(BaseBioAdapter):
         params = {"target_species": target_slug, "type": "orthologues"}
         outage: Optional[UpstreamError] = None
         try:
-            data = await self._get_json(endpoint, params=params)
+            response = await self._get(endpoint, params=params)
         except UpstreamError as e:
-            data, outage = None, e
+            response, outage = None, e
 
         # Fallback: if /homology/id fails due to Ensembl server 500/503, try /homology/symbol
-        if not data:
+        if not response:
             # If original query was a symbol or if gene symbol can be fetched
             symbol = query_clean if not query_clean.upper().startswith("ENS") else None
             if not symbol:
@@ -249,15 +259,15 @@ class EnsemblAdapter(BaseBioAdapter):
             if symbol:
                 logger.info(f"Ensembl homology/id failed; attempting fallback via homology/symbol/{source_slug}/{symbol}")
                 symbol_ep = f"/homology/symbol/{source_slug}/{symbol.upper()}"
-                data = await self._get_json(symbol_ep, params=params)
+                response = await self._get(symbol_ep, params=params)
                 outage = None
 
         if outage:
             raise outage
-        if not data:
+        if not response:
             return []
 
-        homologies = data.get("data", [{}])[0].get("homologies", [])
+        homologies = response.data.get("data", [{}])[0].get("homologies", [])
         orthologs: List[OrthologEntity] = []
 
         for h in homologies:
@@ -266,37 +276,36 @@ class EnsemblAdapter(BaseBioAdapter):
             if not target_id:
                 continue
 
-            orthologs.append(
-                OrthologEntity(
-                    source_gene_id=gene_id,
-                    source_species=source_slug,
-                    target_gene_id=target_id,
-                    target_species=target.get("species", target_slug),
-                    orthology_type=h.get("type", "ortholog"),
-                    percent_identity=target.get("perc_id"),
-                    target_protein_id=target.get("protein_id")
-                )
+            ortholog = OrthologEntity(
+                source_gene_id=gene_id,
+                source_species=source_slug,
+                target_gene_id=target_id,
+                target_species=target.get("species", target_slug),
+                orthology_type=h.get("type", "ortholog"),
+                percent_identity=target.get("perc_id"),
+                target_protein_id=target.get("protein_id")
             )
+            orthologs.append(self.attach_provenance(ortholog, response, target_id))
 
-        self.cache.set("ensembl", cache_key, {"items": [o.model_dump() for o in orthologs]})
+        self._cache_set(cache_key, {"items": [o.model_dump() for o in orthologs]})
         return orthologs
 
     async def fetch_mgi_id(self, ensembl_gene_id: str) -> Optional[str]:
         """Fetch MGI ID for a mouse Ensembl gene via Ensembl xrefs."""
         gene_id = ensembl_gene_id.strip().upper()
         cache_key = f"xref:mgi:{gene_id}"
-        cached = self.cache.get("ensembl", cache_key)
+        cached = self._cache_get(cache_key)
         if cached and "mgi_id" in cached:
             return cached["mgi_id"]
 
         endpoint = f"/xrefs/id/{gene_id}"
         params = {"external_db": "MGI"}
-        data = await self._get_json(endpoint, params=params)
-        if data:
-            for item in data:
+        response = await self._get(endpoint, params=params)
+        if response:
+            for item in response.data:
                 prim_id = item.get("primary_id")
                 if prim_id and "MGI:" in prim_id:
-                    self.cache.set("ensembl", cache_key, {"mgi_id": prim_id})
+                    self._cache_set(cache_key, {"mgi_id": prim_id})
                     return prim_id
 
         return None

@@ -64,7 +64,7 @@ Implements hierarchical lookup rules with protein-coding gene prioritization:
 ### C. Persistent Caching Layer (`base.py`)
 - SQLite key-value store at `.cache/biocontext.db` under the working directory, or at the path in `BIOCONTEXT_CACHE_PATH`.
 - Entries expire after 7 days, literature entries after 24 hours.
-- Caches raw responses and parsed models to eliminate redundant network roundtrips and protect upstream public bioinformatics APIs from rate-limiting.
+- Caches parsed models together with their provenance to eliminate redundant network roundtrips and protect upstream public bioinformatics APIs from rate-limiting.
 
 ### D. Ensembl Adapter Resilience & Protocol Strategy (`adapters/ensembl.py`)
 - **Protocol Evaluation (GraphQL vs REST)**: Full migration to Ensembl Beta GraphQL (`beta.ensembl.org/graphql`) was investigated during the v0.5.1 stabilization cycle (Issue #4). Because Ensembl's beta GraphQL schema currently lacks cross-species homology/ortholog resolvers and remains in active development, BioContext maintains the production REST interface.
@@ -81,7 +81,7 @@ BioContext enforces a strict **"Fail Safely over Guessing"** design pattern:
 
 | Principle | Implementation |
 | :--- | :--- |
-| **Deterministic Provenance** | Every resolution result links directly to authoritative accession numbers (`hgnc_id`, `entrez_id`, `ensembl_gene_id`, `uniprot_ids`). No synthetic or randomized fallbacks are permitted. |
+| **Deterministic Provenance** | Every resolution result links directly to authoritative accession numbers (`hgnc_id`, `entrez_id`, `ensembl_gene_id`, `uniprot_ids`). No synthetic or randomized fallbacks are permitted. The `provenance` of each entity names the sources used, when the data was fetched, the source release if stated, and the licence. |
 | **Explicit Confidence Scores** | Outputs include scores from `1.0` (exact approved symbol) to `0.85` (alias), `0.75` (fuzzy), or `0.0` (unresolved). |
 | **Transparent Audit Trails** | Every result object includes `match_reasons` detailing the exact rule, source authority, and evaluation details. |
 | **Safe Failure State** | Unresolvable queries return `match_status: "unresolved"` rather than making speculative guesses. |

@@ -16,6 +16,9 @@ class NCBIAdapter(BaseBioAdapter):
     Authority for cross-species genes and Entrez Gene IDs.
     """
 
+    CACHE_NAMESPACE = "ncbi"
+    # https://www.ncbi.nlm.nih.gov/home/about/policies/ (Molecular Data Usage)
+    LICENCE = "No restrictions placed by NCBI; submitters may claim rights"
     ESEARCH_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
     ESUMMARY_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi"
 
@@ -50,32 +53,21 @@ class NCBIAdapter(BaseBioAdapter):
         p.update(extra)
         return p
 
-
-    async def fetch_by_id(self, gene_id: str) -> Optional[GeneEntity]:
-        cache_key = f"gene_id:v2:{gene_id}"
-        cached = self.cache.get("ncbi", cache_key)
-        if cached:
-            return GeneEntity(**cached)
-
-        params = self._params({"db": "gene", "id": gene_id})
-        data = await self._request_json(self.ESUMMARY_URL, params=params) or {}
-
-        result = data.get("result", {})
-        uids = result.get("uids", [])
-        if not uids or gene_id not in result:
+    def normalize(self, record: Dict[str, Any]) -> Optional[GeneEntity]:
+        """Convert a gene ESummary document to a gene."""
+        gene_id, symbol = record.get("uid"), record.get("name")
+        if not gene_id or not symbol:
             return None
 
-        doc = result[gene_id]
-        symbol = doc.get("name")
-        description = doc.get("description")
+        description = record.get("description")
         # ESummary nests the taxon inside "organism"; 0 means unknown, never assume human
-        organism_doc = doc.get("organism", {})
+        organism_doc = record.get("organism", {})
         taxon_id = int(organism_doc.get("taxid") or 0)
         organism = organism_doc.get("scientificname") or "unknown"
-        aliases_str = doc.get("otheraliases", "")
+        aliases_str = record.get("otheraliases", "")
         aliases = [a.strip() for a in aliases_str.split(",") if a.strip()] if aliases_str else []
 
-        gene = GeneEntity(
+        return GeneEntity(
             symbol=symbol,
             name=description,
             taxon_id=taxon_id,
@@ -84,7 +76,24 @@ class NCBIAdapter(BaseBioAdapter):
             synonyms=aliases,
         )
 
-        self.cache.set("ncbi", cache_key, gene.model_dump())
+    async def fetch_by_id(self, gene_id: str) -> Optional[GeneEntity]:
+        cache_key = f"gene_id:{gene_id}"
+        cached = self._cache_get(cache_key)
+        if cached:
+            return GeneEntity(**cached)
+
+        params = self._params({"db": "gene", "id": gene_id})
+        response = await self.fetch(self.ESUMMARY_URL, params=params)
+        result = ((response.data if response else None) or {}).get("result", {})
+        uids = result.get("uids", [])
+        if not uids or gene_id not in result:
+            return None
+
+        gene = self.normalize({**result[gene_id], "uid": gene_id})
+        if not gene:
+            return None
+        self.attach_provenance(gene, response, gene_id)
+        self._cache_set(cache_key, gene.model_dump())
         return gene
 
     async def resolve_gene(self, query: str, taxon_id: int = 9606) -> Optional[Dict[str, Any]]:
@@ -95,8 +104,8 @@ class NCBIAdapter(BaseBioAdapter):
                 return {"entity": gene, "rule": "ncbi_id_lookup", "confidence": ScoringConfig.ENTREZ_ID_CONFIDENCE}
 
         # Otherwise search by gene symbol & taxid
-        cache_key = f"search:v3:{query.upper()}:{taxon_id}"
-        cached = self.cache.get("ncbi", cache_key)
+        cache_key = f"search:{query.upper()}:{taxon_id}"
+        cached = self._cache_get(cache_key)
         if cached:
             return {"entity": GeneEntity(**cached), "rule": "ncbi_search", "confidence": ScoringConfig.NCBI_SEARCH_CONFIDENCE}
 
@@ -113,6 +122,6 @@ class NCBIAdapter(BaseBioAdapter):
             if query.upper() not in (n.upper() for n in (gene.symbol, *gene.synonyms)):
                 return None
         if gene:
-            self.cache.set("ncbi", cache_key, gene.model_dump())
+            self._cache_set(cache_key, gene.model_dump())
             return {"entity": gene, "rule": "ncbi_search", "confidence": ScoringConfig.NCBI_SEARCH_CONFIDENCE}
         return None

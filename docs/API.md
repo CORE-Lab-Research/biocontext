@@ -210,6 +210,36 @@ An empty result means the source has no data. A source that does not answer afte
 
 An `unresolved` result that carries `upstream_unavailable` means the entity could not be checked, not that it does not exist.
 
+### Provenance
+Genes, proteins, orthologs, diseases, publications, GO terms, pathway details and the annotation, pathway, disease association and literature results have a `provenance` list with one entry per source record used. For `resolve_gene` it is in `resolved_entity` and in each of the `alternative_matches`.
+
+```json
+"provenance": [
+  {
+    "source_database": "UniProt",
+    "source_id": "P04637",
+    "retrieved_at": "2026-12-23T05:45:17Z",
+    "source_version": "2026_04",
+    "licence": "CC-BY-4.0"
+  }
+]
+```
+
+- `source_id`: identifier the record was requested or returned under; `null` for text searches. For GO annotations and Reactome pathways it is the UniProt accession they were requested for.
+- `retrieved_at`: UTC time the data was fetched from the source. Reading it from the cache does not change it.
+- `source_version`: release stated by the source, otherwise `null`. HGNC, NCBI, Europe PMC and GO annotations have none. Ensembl, Reactome, MONDO, MGI (release of the Alliance of Genome Resources) and GO terms state it on a separate endpoint that is checked at most once an hour, so for up to an hour after a release the previous one may be named.
+- `licence`: terms the source publishes its data under. The page each one was taken from is noted in the adapter.
+
+Graph nodes and edges have a single `provenance` object with the same fields plus `confidence` and `evidence_code`. The time, release and licence are `null` if the database itself was not queried, e.g. for a UniProt accession listed by HGNC.
+
+| Source | Licence |
+| :--- | :--- |
+| HGNC, Open Targets, Reactome | CC0 1.0 |
+| UniProt, Gene Ontology, MONDO, MGI | CC BY 4.0 |
+| Ensembl | No restrictions placed by Ensembl; third-party constraints may apply |
+| NCBI Gene | No restrictions placed by NCBI; submitters may claim rights |
+| Europe PMC | No additional restrictions placed by EMBL-EBI; publishers and authors may hold rights |
+
 ### Documented Limitations
 - **Traversal Direction**: Currently explores outgoing edges from the seed entity.
 - **Seed Types**: Subgraph generation seeds from gene symbols (with protein expansion); arbitrary disease-seeded graph construction is planned for future versions.

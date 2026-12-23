@@ -1,10 +1,10 @@
 """Adapter for HGNC."""
 
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from biocontext.adapters._url import quote_path
-from biocontext.base import BaseBioAdapter, SQLiteCache
+from biocontext.base import BaseBioAdapter, SourceResponse, SQLiteCache
 from biocontext.config import ClientConfig, RateLimitConfig, ScoringConfig
 from biocontext.schemas import GeneEntity, GenomicLocation
 
@@ -14,6 +14,8 @@ class HGNCAdapter(BaseBioAdapter):
     Primary authority for human gene nomenclature.
     """
 
+    CACHE_NAMESPACE = "hgnc"
+    LICENCE = "CC0-1.0"  # https://www.genenames.org/about/license/
     BASE_URL = "https://rest.genenames.org"
     MAX_ALTERNATIVES = 10
     # HGNC answers these with a non-JSON error page, which would look like an outage
@@ -24,9 +26,11 @@ class HGNCAdapter(BaseBioAdapter):
         self.email = ClientConfig.get_email(email)
         self.headers = ClientConfig.get_headers(self.email)
 
-
-    @staticmethod
-    def _parse_doc(doc: Dict[str, Any]) -> GeneEntity:
+    def normalize(self, record: Dict[str, Any]) -> Optional[GeneEntity]:
+        """Convert an HGNC record to a gene."""
+        doc = record
+        if not doc.get("symbol"):
+            return None
         location = None
         if "location" in doc:
             location = GenomicLocation(
@@ -48,19 +52,23 @@ class HGNCAdapter(BaseBioAdapter):
             location=location,
         )
 
-    async def _fetch_docs(self, path: str) -> List[Dict[str, Any]]:
-        data = await self._request_json(f"{self.BASE_URL}/{path}", timeout=RateLimitConfig.HGNC_TIMEOUT_SEC)
-        return (data or {}).get("response", {}).get("docs", [])
+    async def _fetch_docs(self, path: str) -> Tuple[List[Dict[str, Any]], Optional[SourceResponse]]:
+        response = await self.fetch(f"{self.BASE_URL}/{path}", timeout=RateLimitConfig.HGNC_TIMEOUT_SEC)
+        docs = (response.data or {}).get("response", {}).get("docs", []) if response else []
+        return docs, response
+
+    def _gene(self, doc: Dict[str, Any], response: SourceResponse) -> Optional[GeneEntity]:
+        gene = self.normalize(doc)
+        return self.attach_provenance(gene, response, gene.hgnc_id) if gene else None
 
     async def _fetch_gene(self, cache_key: str, path: str) -> Optional[GeneEntity]:
-        cached = self.cache.get("hgnc", cache_key)
+        cached = self._cache_get(cache_key)
         if cached:
             return GeneEntity(**cached)
-        docs = await self._fetch_docs(path)
-        if not docs:
-            return None
-        gene = self._parse_doc(docs[0])
-        self.cache.set("hgnc", cache_key, gene.model_dump())
+        docs, response = await self._fetch_docs(path)
+        gene = self._gene(docs[0], response) if docs else None
+        if gene:
+            self._cache_set(cache_key, gene.model_dump())
         return gene
 
     async def fetch_by_symbol(self, symbol: str) -> Optional[GeneEntity]:
@@ -77,7 +85,7 @@ class HGNCAdapter(BaseBioAdapter):
         """
         # The case is part of the key because it affects the ranking
         cache_key = f"alias:v2:{alias}"
-        cached = self.cache.get("hgnc", cache_key)
+        cached = self._cache_get(cache_key)
         if cached:
             return {**cached, "genes": [GeneEntity(**g) for g in cached["genes"]]}
 
@@ -101,24 +109,25 @@ class HGNCAdapter(BaseBioAdapter):
             )
 
         # Former official symbols are more specific than aliases, so their genes come first
-        ranked: Dict[str, Dict[str, Any]] = {}
+        ranked: Dict[str, Tuple[Dict[str, Any], SourceResponse]] = {}
         decisive = False
         for field in ("prev_symbol", "alias_symbol"):
+            found_docs, response = await self._fetch_docs(f"fetch/{field}/{quote_path(alias.upper())}")
             docs = [
-                d for d in await self._fetch_docs(f"fetch/{field}/{quote_path(alias.upper())}")
+                d for d in found_docs
                 if d.get("symbol") and alias.upper() in (s.upper() for s in d.get(field, []))
             ]
             docs.sort(key=lambda d: rank_key(d, field), reverse=True)
             if docs and not ranked:
                 decisive = len(docs) == 1 or (name_mention(docs[0]) and not name_mention(docs[1]))
             for d in docs:
-                ranked.setdefault(d["symbol"], d)
+                ranked.setdefault(d["symbol"], (d, response))
         if not ranked:
             return None
 
-        genes = [self._parse_doc(d) for d in ranked.values()][:self.MAX_ALTERNATIVES + 1]
+        genes = [self._gene(d, response) for d, response in list(ranked.values())[:self.MAX_ALTERNATIVES + 1]]
         found = {"total": len(ranked), "decisive": decisive}
-        self.cache.set("hgnc", cache_key, {**found, "genes": [g.model_dump() for g in genes]})
+        self._cache_set(cache_key, {**found, "genes": [g.model_dump() for g in genes]})
         return {**found, "genes": genes}
 
     async def search_fuzzy(self, query: str, max_distance: int = 2) -> List[GeneEntity]:
@@ -129,7 +138,7 @@ class HGNCAdapter(BaseBioAdapter):
 
         # Prefix wildcard search on HGNC (e.g. TP5* or BRC*)
         prefix = query_upper[:max(3, len(query_upper) - 1)]
-        docs = await self._fetch_docs(f"search/symbol/{quote_path(prefix)}*")
+        docs, _ = await self._fetch_docs(f"search/symbol/{quote_path(prefix)}*")
         candidates: List[str] = [d["symbol"] for d in docs if d.get("symbol")]
 
         # Levenshtein distance calculation

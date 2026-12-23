@@ -13,6 +13,9 @@ class LiteratureAdapter(BaseBioAdapter):
     and open-access abstracts for biological and clinical research.
     """
 
+    CACHE_NAMESPACE = "europepmc"
+    # https://www.ebi.ac.uk/about/terms-of-use
+    LICENCE = "No additional restrictions placed by EMBL-EBI; publishers and authors may hold rights"
     BASE_URL = "https://www.ebi.ac.uk/europepmc/webservices/rest"
 
     def __init__(self, cache: Optional[SQLiteCache] = None, email: Optional[str] = None):
@@ -21,12 +24,9 @@ class LiteratureAdapter(BaseBioAdapter):
         self.headers = ClientConfig.get_headers(self.email)
         self.rate_limiter = AsyncRateLimiter(requests_per_second=RateLimitConfig.EUROPEPMC_RPS)
 
-    async def resolve_gene(self, query: str, taxon_id: int = 9606) -> Optional[Dict[str, Any]]:
-        """Literature adapter queries publications rather than gene symbol models."""
-        return None
-
-    def _parse_publication(self, item: Dict[str, Any]) -> PublicationEntity:
-        """Parse Europe PMC raw result item into PublicationEntity."""
+    def normalize(self, record: Dict[str, Any]) -> Optional[PublicationEntity]:
+        """Convert a Europe PMC search result to a publication."""
+        item = record
         pmid = item.get("pmid") or item.get("id")
         pmcid = item.get("pmcid")
         doi = item.get("doi")
@@ -76,7 +76,7 @@ class LiteratureAdapter(BaseBioAdapter):
             return None
 
         cache_key = f"europepmc:id:{clean_id.lower()}"
-        cached = self.cache.get("europepmc", cache_key)
+        cached = self._cache_get(cache_key)
         if cached:
             return PublicationEntity(**cached)
 
@@ -99,16 +99,17 @@ class LiteratureAdapter(BaseBioAdapter):
             "resultType": "core"
         }
 
-        data = await self._request_json(
+        response = await self.fetch(
             url, params=params, timeout=RateLimitConfig.EUROPEPMC_TIMEOUT_SEC, not_found=()
         )
 
-        results = data.get("resultList", {}).get("result", [])
+        results = response.data.get("resultList", {}).get("result", [])
         if not results:
             return None
 
-        pub = self._parse_publication(results[0])
-        self.cache.set("europepmc", cache_key, pub.model_dump(), ttl_sec=LITERATURE_TTL_SEC)
+        pub = self.normalize(results[0])
+        self.attach_provenance(pub, response, pub.pmid or pub.pmcid or pub.doi)
+        self._cache_set(cache_key, pub.model_dump(), ttl_sec=LITERATURE_TTL_SEC)
         return pub
 
     async def search_publications(self, query: str, limit: int = 5) -> LiteratureContext:
@@ -118,7 +119,7 @@ class LiteratureAdapter(BaseBioAdapter):
             return LiteratureContext(query=query, total_hits=0, publications=[])
 
         cache_key = f"europepmc:search:{clean_query.lower()}:{limit}"
-        cached = self.cache.get("europepmc", cache_key)
+        cached = self._cache_get(cache_key)
         if cached:
             return LiteratureContext(**cached)
 
@@ -137,13 +138,15 @@ class LiteratureAdapter(BaseBioAdapter):
             "sort": "CITED desc"
         }
 
-        data = await self._request_json(
+        response = await self.fetch(
             url, params=params, timeout=RateLimitConfig.EUROPEPMC_TIMEOUT_SEC, not_found=()
         )
 
-        total_count = int(data.get("hitCount", 0))
-        raw_items = data.get("resultList", {}).get("result", [])
-        publications = [self._parse_publication(item) for item in raw_items]
+        total_count = int(response.data.get("hitCount", 0))
+        raw_items = response.data.get("resultList", {}).get("result", [])
+        publications = [self.normalize(item) for item in raw_items]
+        for pub in publications:
+            self.attach_provenance(pub, response, pub.pmid or pub.pmcid or pub.doi)
 
         context = LiteratureContext(
             query=clean_query,
@@ -151,6 +154,7 @@ class LiteratureAdapter(BaseBioAdapter):
             total_hits=total_count,
             publications=publications
         )
+        self.attach_provenance(context, response)
 
-        self.cache.set("europepmc", cache_key, context.model_dump(), ttl_sec=LITERATURE_TTL_SEC)
+        self._cache_set(cache_key, context.model_dump(), ttl_sec=LITERATURE_TTL_SEC)
         return context

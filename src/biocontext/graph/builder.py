@@ -5,7 +5,7 @@ failed or empty layer is visible to the caller instead of silently producing a
 smaller graph.
 """
 
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from biocontext.graph.models import (
     EdgeType,
@@ -17,6 +17,7 @@ from biocontext.graph.models import (
 )
 from biocontext.graph.store import InMemoryGraphStore
 from biocontext.logging import get_logger
+from biocontext.provenance import SourceProvenance
 from biocontext.resolver import EntityResolver, outage_reasons
 from biocontext.schemas import GeneEntity, ResolutionResult
 
@@ -42,6 +43,18 @@ def _gene_authority(gene: GeneEntity) -> Tuple[str, Optional[str]]:
         if identifier:
             return database, identifier
     return "UniProt", gene.uniprot_ids[0] if gene.uniprot_ids else None
+
+
+def _provenance(
+    database: str, source_id: Optional[str], sources: Sequence[SourceProvenance], **scores: Any
+) -> Provenance:
+    """Describe the origin of a node or edge, taking time, release and licence from the matching source.
+
+    These stay None if the database was not queried itself, e.g. a UniProt accession listed by HGNC.
+    """
+    origin = next((s for s in sources if s.source_database == database), None)
+    known = origin.model_dump(include={"retrieved_at", "source_version", "licence"}) if origin else {}
+    return Provenance(source_database=database, source_id=source_id, **known, **scores)
 
 
 class KnowledgeGraphBuilder:
@@ -118,10 +131,8 @@ class KnowledgeGraphBuilder:
                     "synonyms": gene.synonyms,
                     "match_status": res.match_status,
                 },
-                provenance=Provenance(
-                    source_database=authority,
-                    confidence=res.confidence_score,
-                    source_id=authority_id,
+                provenance=_provenance(
+                    authority, authority_id, gene.provenance, confidence=res.confidence_score
                 ),
             )
         )
@@ -130,13 +141,15 @@ class KnowledgeGraphBuilder:
         primary_accession = gene.uniprot_ids[0] if gene.uniprot_ids else None
         for acc in gene.uniprot_ids[:2]:
             protein_node_id = f"protein:{acc}"
+            # Accessions listed by HGNC or MGI were not looked up in UniProt
+            protein_sources = [p for p in gene.provenance if p.source_id == acc]
             store.add_node(
                 GraphNode(
                     id=protein_node_id,
                     name=f"{gene.symbol} ({acc})",
                     node_type=NodeType.PROTEIN,
                     properties={"accession": acc, "gene_symbol": gene.symbol},
-                    provenance=Provenance(source_database="UniProt", source_id=acc),
+                    provenance=_provenance("UniProt", acc, protein_sources),
                 )
             )
             store.add_edge(
@@ -144,7 +157,7 @@ class KnowledgeGraphBuilder:
                     source_id=gene_node_id,
                     target_id=protein_node_id,
                     edge_type=EdgeType.ENCODES,
-                    provenance=Provenance(source_database="UniProt", source_id=acc),
+                    provenance=_provenance("UniProt", acc, protein_sources),
                 )
             )
 
@@ -161,7 +174,7 @@ class KnowledgeGraphBuilder:
                         "is_canonical": transcript.is_canonical,
                         "biotype": transcript.biotype,
                     },
-                    provenance=Provenance(source_database="Ensembl", source_id=transcript.transcript_id),
+                    provenance=_provenance("Ensembl", transcript.transcript_id, gene.provenance),
                 )
             )
             store.add_edge(
@@ -169,7 +182,7 @@ class KnowledgeGraphBuilder:
                     source_id=gene_node_id,
                     target_id=t_node_id,
                     edge_type=EdgeType.TRANSCRIBES,
-                    provenance=Provenance(source_database="Ensembl", source_id=transcript.transcript_id),
+                    provenance=_provenance("Ensembl", transcript.transcript_id, gene.provenance),
                 )
             )
 
@@ -200,7 +213,7 @@ class KnowledgeGraphBuilder:
                                 "url": pathway.url,
                                 "is_in_disease": pathway.is_in_disease,
                             },
-                            provenance=Provenance(source_database="Reactome", source_id=pathway.st_id),
+                            provenance=_provenance("Reactome", pathway.st_id, p_ctx.provenance),
                         )
                     )
                     store.add_edge(
@@ -208,7 +221,7 @@ class KnowledgeGraphBuilder:
                             source_id=anchor_id,
                             target_id=p_node_id,
                             edge_type=EdgeType.PARTICIPATES_IN,
-                            provenance=Provenance(source_database="Reactome", source_id=pathway.st_id),
+                            provenance=_provenance("Reactome", pathway.st_id, p_ctx.provenance),
                         )
                     )
                 layer_status[LAYER_PATHWAYS] = "ok" if pathways else "empty"
@@ -236,10 +249,8 @@ class KnowledgeGraphBuilder:
                             name=go.name or go.go_id,
                             node_type=NodeType.GO_TERM,
                             properties={"go_id": go.go_id, "aspect": go.aspect},
-                            provenance=Provenance(
-                                source_database="GeneOntology",
-                                source_id=go.go_id,
-                                evidence_code=go.evidence_code,
+                            provenance=_provenance(
+                                "GeneOntology", go.go_id, go_ctx.provenance, evidence_code=go.evidence_code
                             ),
                         )
                     )
@@ -251,10 +262,8 @@ class KnowledgeGraphBuilder:
                             source_id=anchor_id,
                             target_id=go_node_id,
                             edge_type=edge_type,
-                            provenance=Provenance(
-                                source_database="GeneOntology",
-                                source_id=go.go_id,
-                                evidence_code=go.evidence_code,
+                            provenance=_provenance(
+                                "GeneOntology", go.go_id, go_ctx.provenance, evidence_code=go.evidence_code
                             ),
                         )
                     )
@@ -283,7 +292,7 @@ class KnowledgeGraphBuilder:
                             name=assoc.disease_name,
                             node_type=NodeType.DISEASE,
                             properties={"disease_id": assoc.disease_id},
-                            provenance=Provenance(source_database="OpenTargets", source_id=assoc.disease_id),
+                            provenance=_provenance("OpenTargets", assoc.disease_id, target_diseases.provenance),
                         )
                     )
                     store.add_edge(
@@ -292,10 +301,8 @@ class KnowledgeGraphBuilder:
                             target_id=disease_node_id,
                             edge_type=EdgeType.ASSOCIATED_WITH,
                             weight=assoc.score,
-                            provenance=Provenance(
-                                source_database="OpenTargets",
-                                confidence=assoc.score,
-                                source_id=assoc.disease_id,
+                            provenance=_provenance(
+                                "OpenTargets", assoc.disease_id, target_diseases.provenance, confidence=assoc.score
                             ),
                             properties={"datatype_scores": assoc.datatype_scores or {}},
                         )
@@ -330,7 +337,7 @@ class KnowledgeGraphBuilder:
                                 "year": pub.pub_year,
                                 "journal": pub.journal,
                             },
-                            provenance=Provenance(source_database="EuropePMC", source_id=pub.pmid),
+                            provenance=_provenance("EuropePMC", pub.pmid, pub.provenance),
                         )
                     )
                     store.add_edge(
@@ -338,7 +345,7 @@ class KnowledgeGraphBuilder:
                             source_id=gene_node_id,
                             target_id=pub_node_id,
                             edge_type=EdgeType.CITED_IN,
-                            provenance=Provenance(source_database="EuropePMC", source_id=pub.pmid),
+                            provenance=_provenance("EuropePMC", pub.pmid, pub.provenance),
                             properties={
                                 "relation_basis": "keyword_search_hit",
                                 "search_term": gene.symbol,

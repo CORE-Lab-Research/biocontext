@@ -39,6 +39,7 @@ Please read our [Code of Conduct](CODE_OF_CONDUCT.md) and [Security Policy](SECU
 src/biocontext/
 ├── base.py       # BaseBioAdapter abstract class, SQLiteCache, AsyncRateLimiter
 ├── config.py     # ClientConfig, RateLimitConfig, CLI_COMMANDS_REGISTRY
+├── provenance.py # SourceProvenance: source, fetch time, release and licence of data
 ├── schemas.py    # Pydantic v2 domain models (GeneEntity, ProteinEntity, GOAnnotation, PathwayContext)
 ├── adapters/     # Database adapters, one module per source
 ├── resolver.py   # EntityResolver multi-authority resolution engine & batch engine
@@ -57,12 +58,16 @@ BioContext follows an extensible adapter pattern. To connect a new biological da
 Add a module for the source in `src/biocontext/adapters/` and export the class in its `__init__.py`. All adapters must inherit from `BaseBioAdapter` in [`base.py`](src/biocontext/base.py):
 
 ```python
-from typing import Optional, Dict, Any
+from typing import Any, Dict, Optional
+from biocontext.adapters._url import quote_path
 from biocontext.base import BaseBioAdapter, SQLiteCache
 from biocontext.config import ClientConfig
+from biocontext.schemas import MyEntity
 
 class MyNewBioAdapter(BaseBioAdapter):
     """Adapter for MyNewDatabase REST API."""
+    CACHE_NAMESPACE = "mynewdb"
+    LICENCE = "CC-BY-4.0"  # URL of the page that states it
     BASE_URL = "https://api.mynewdatabase.org"
 
     def __init__(self, cache: Optional[SQLiteCache] = None, email: Optional[str] = None):
@@ -70,23 +75,32 @@ class MyNewBioAdapter(BaseBioAdapter):
         self.email = ClientConfig.get_email(email)
         self.headers = ClientConfig.get_headers(self.email)
 
-    async def fetch_data(self, query_id: str) -> Optional[Dict[str, Any]]:
-        # 1. Check SQLite cache
-        cache_key = f"record:{query_id.upper()}"
-        cached = self.cache.get("mynewdb", cache_key)
-        if cached:
-            return cached
+    def normalize(self, record: Dict[str, Any]) -> Optional[MyEntity]:
+        """Validate a raw record and convert it to a model."""
+        if not record.get("id"):
+            return None
+        return MyEntity(id=record["id"], name=record.get("name") or record["id"])
 
-        # 2. Query the API. _request_json retries, returns None for "not found",
-        #    and raises UpstreamError when the source does not answer
-        data = await self._request_json(f"{self.BASE_URL}/records/{query_id}")
-        if not data:
+    async def fetch_by_id(self, record_id: str) -> Optional[MyEntity]:
+        cache_key = f"record:{record_id.upper()}"
+        cached = self._cache_get(cache_key)
+        if cached:
+            return MyEntity(**cached)
+
+        # fetch retries, returns None for "not found", and raises UpstreamError
+        # when the source does not answer
+        response = await self.fetch(f"{self.BASE_URL}/records/{quote_path(record_id)}")
+        entity = self.normalize(response.data) if response and response.data else None
+        if not entity:
             return None
 
-        # 3. Store in cache & return
-        self.cache.set("mynewdb", cache_key, data)
-        return data
+        # Attach the provenance before caching, so that retrieved_at stays the fetch time
+        self.attach_provenance(entity, response, entity.id)
+        self._cache_set(cache_key, entity.model_dump())
+        return entity
 ```
+
+If the source states its release, override `_stated_version` (in the response itself) or set `VERSION_URL` and override `_parse_version` (separate endpoint). Otherwise `source_version` stays `None`; never guess it.
 
 ### Step 2: Define Strongly-Typed Schemas
 Add domain models in [`schemas.py`](src/biocontext/schemas.py) using Pydantic v2:
@@ -94,7 +108,7 @@ Add domain models in [`schemas.py`](src/biocontext/schemas.py) using Pydantic v2
 class MyEntity(BaseModel):
     id: str
     name: str
-    provenance: str = "MyNewDatabase"
+    provenance: List[SourceProvenance] = Field(default_factory=list)
 ```
 
 ### Step 3: Wire into `EntityResolver` and `server.py`

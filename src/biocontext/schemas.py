@@ -3,6 +3,8 @@
 from typing import Dict, List, Optional
 from pydantic import BaseModel, Field
 
+from biocontext.provenance import SourceProvenance
+
 
 class GenomicLocation(BaseModel):
     """Genomic coordinates for a biological feature."""
@@ -30,6 +32,7 @@ class OrthologEntity(BaseModel):
     orthology_type: str = Field(..., description="Relationship type: ortholog_one2one, ortholog_one2many, etc.")
     percent_identity: Optional[float] = Field(None, description="Sequence identity percentage")
     target_protein_id: Optional[str] = Field(None, description="Target protein identifier")
+    provenance: List[SourceProvenance] = Field(default_factory=list, description="Sources the data was taken from, one entry per source record")
 
 
 
@@ -64,6 +67,7 @@ class GeneEntity(BaseModel):
     locus_type: Optional[str] = Field(None, description="Locus group/type (e.g. protein-coding gene)")
     location: Optional[GenomicLocation] = Field(None, description="Genomic coordinates")
     transcripts: List[TranscriptEntity] = Field(default_factory=list, description="Associated transcript variants")
+    provenance: List[SourceProvenance] = Field(default_factory=list, description="Sources the data was taken from, one entry per source record")
 
 
 
@@ -79,6 +83,7 @@ class ProteinEntity(BaseModel):
     sequence_length: Optional[int] = Field(None, description="Amino acid length")
     molecular_weight: Optional[float] = Field(None, description="Mass in Daltons")
     function_summary: Optional[str] = Field(None, description="Brief functional description")
+    provenance: List[SourceProvenance] = Field(default_factory=list, description="Sources the data was taken from, one entry per source record")
 
 
 class MatchReason(BaseModel):
@@ -129,6 +134,7 @@ class FunctionalAnnotation(BaseModel):
     biological_processes: List[GOAnnotation] = Field(default_factory=list, description="Biological Process (BP) annotations")
     cellular_components: List[GOAnnotation] = Field(default_factory=list, description="Cellular Component (CC) annotations")
     total_annotations: int = Field(0, description="Total count of annotations retrieved")
+    provenance: List[SourceProvenance] = Field(default_factory=list, description="Sources the data was taken from, one entry per source record")
 
 
 class PathwayEntity(BaseModel):
@@ -149,6 +155,7 @@ class PathwayContext(BaseModel):
     source: str = Field("Reactome", description="Authoritative pathway knowledge base")
     pathways: List[PathwayEntity] = Field(default_factory=list, description="List of associated biological pathways")
     total_pathways: int = Field(0, description="Total count of pathways retrieved")
+    provenance: List[SourceProvenance] = Field(default_factory=list, description="Sources the data was taken from, one entry per source record")
 
 
 class BatchResolutionSummary(BaseModel):
@@ -169,6 +176,7 @@ class DiseaseEntity(BaseModel):
     description: Optional[str] = Field(None, description="Clinical definition or description of the disease")
     synonyms: List[str] = Field(default_factory=list, description="Alternative names, acronyms, and synonyms")
     cross_references: List[str] = Field(default_factory=list, description="External cross-references (OMIM, DOID, Orphanet, UMLS, MeSH)")
+    provenance: List[SourceProvenance] = Field(default_factory=list, description="Sources the data was taken from, one entry per source record")
 
 
 class TargetDiseaseAssociation(BaseModel):
@@ -186,6 +194,7 @@ class TargetAssociationContext(BaseModel):
     symbol: Optional[str] = Field(None, description="Approved gene symbol")
     total_associations: int = Field(0, description="Total number of associated diseases found")
     associations: List[TargetDiseaseAssociation] = Field(default_factory=list, description="Top ranked disease associations")
+    provenance: List[SourceProvenance] = Field(default_factory=list, description="Sources the data was taken from, one entry per source record")
 
 
 class PublicationEntity(BaseModel):
@@ -200,6 +209,7 @@ class PublicationEntity(BaseModel):
     abstract_text: Optional[str] = Field(None, description="Abstract summary text")
     cited_by_count: Optional[int] = Field(None, description="Number of scientific citations")
     url: Optional[str] = Field(None, description="Direct URL to Europe PMC / PubMed entry")
+    provenance: List[SourceProvenance] = Field(default_factory=list, description="Sources the data was taken from, one entry per source record")
 
 
 class LiteratureContext(BaseModel):
@@ -208,5 +218,6 @@ class LiteratureContext(BaseModel):
     source: str = Field("Europe PMC", description="Authoritative literature index queried")
     total_hits: int = Field(0, description="Total scientific publications matching query")
     publications: List[PublicationEntity] = Field(default_factory=list, description="Top ranked supporting publications")
+    provenance: List[SourceProvenance] = Field(default_factory=list, description="Sources the data was taken from, one entry per source record")
 
 

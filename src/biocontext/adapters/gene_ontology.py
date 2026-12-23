@@ -1,10 +1,11 @@
 """Adapter for Gene Ontology (QuickGO)."""
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from biocontext.base import AsyncRateLimiter, BaseBioAdapter, SQLiteCache, UpstreamError
 from biocontext.config import ClientConfig, RateLimitConfig
 from biocontext.logging import get_logger
+from biocontext.provenance import SourceProvenance
 from biocontext.schemas import GOAnnotation
 
 logger = get_logger("adapters")
@@ -15,7 +16,10 @@ class GeneOntologyAdapter(BaseBioAdapter):
     Authoritative resource for Gene Ontology (GO) terms and functional annotations.
     """
 
+    CACHE_NAMESPACE = "go"
+    LICENCE = "CC-BY-4.0"  # https://geneontology.org/docs/go-citation-policy/
     BASE_URL = "https://www.ebi.ac.uk/QuickGO/services"
+    VERSION_URL = "https://www.ebi.ac.uk/QuickGO/services/ontology/go/about"
 
     def __init__(self, cache: Optional[SQLiteCache] = None, email: Optional[str] = None):
         super().__init__(name="GeneOntology", cache=cache)
@@ -23,9 +27,24 @@ class GeneOntologyAdapter(BaseBioAdapter):
         self.headers = ClientConfig.get_headers(self.email)
         self.rate_limiter = AsyncRateLimiter(requests_per_second=RateLimitConfig.QUICKGO_RPS)
 
-    async def resolve_gene(self, query: str, taxon_id: int = 9606) -> Optional[Dict[str, Any]]:
-        """QuickGO does not resolve gene symbols directly; delegating to primary resolver."""
-        return None
+    def _parse_version(self, data: Any) -> Optional[str]:
+        # The date of the ontology release, e.g. 2026-12-16
+        return data["go"]["timestamp"]
+
+    def normalize(self, record: Dict[str, Any]) -> Optional[GOAnnotation]:
+        """Convert a QuickGO annotation. The term name may be missing."""
+        go_id = record.get("goId")
+        if not go_id:
+            return None
+        return GOAnnotation(
+            go_id=go_id,
+            name=record.get("goName"),
+            aspect=record.get("goAspect") or "unknown",
+            evidence_code=record.get("goEvidence"),
+            eco_id=record.get("evidenceCode"),
+            assigned_by=record.get("assignedBy"),
+            definition=None
+        )
 
     async def fetch_term(self, go_id: str) -> Optional[Dict[str, Any]]:
         """Fetch metadata, name, definition, and aspect for a specific GO ID."""
@@ -34,16 +53,13 @@ class GeneOntologyAdapter(BaseBioAdapter):
             clean_id = f"GO:{clean_id}"
 
         cache_key = f"term:{clean_id}"
-        cached = self.cache.get("go", cache_key)
+        cached = self._cache_get(cache_key)
         if cached:
             return cached
 
         url = f"{self.BASE_URL}/ontology/go/terms/{clean_id}"
-        data = await self._request_json(url, timeout=RateLimitConfig.QUICKGO_TIMEOUT_SEC)
-        if not data:
-            return None
-
-        results = data.get("results", [])
+        response = await self.fetch(url, timeout=RateLimitConfig.QUICKGO_TIMEOUT_SEC)
+        results = ((response.data if response else None) or {}).get("results", [])
         if not results:
             return None
 
@@ -54,10 +70,11 @@ class GeneOntologyAdapter(BaseBioAdapter):
             "aspect": item.get("aspect"),
             "is_obsolete": item.get("isObsolete", False),
             "definition": item.get("definition", {}).get("text") if isinstance(item.get("definition"), dict) else None,
-            "synonyms": [s.get("name") for s in item.get("synonyms", []) if isinstance(s, dict) and s.get("name")]
+            "synonyms": [s.get("name") for s in item.get("synonyms", []) if isinstance(s, dict) and s.get("name")],
+            "provenance": [self.provenance(response, item.get("id")).model_dump()]
         }
 
-        self.cache.set("go", cache_key, term_data)
+        self._cache_set(cache_key, term_data)
         return term_data
 
     async def fetch_annotations(
@@ -68,15 +85,29 @@ class GeneOntologyAdapter(BaseBioAdapter):
         limit: int = 50
     ) -> List[GOAnnotation]:
         """Fetch GO annotations associated with a UniProt accession or gene product ID."""
+        annotations, _ = await self.fetch_annotations_with_provenance(gene_product_id, taxon_id, aspect, limit)
+        return annotations
+
+    async def fetch_annotations_with_provenance(
+        self,
+        gene_product_id: str,
+        taxon_id: int = 9606,
+        aspect: Optional[str] = None,
+        limit: int = 50
+    ) -> Tuple[List[GOAnnotation], List[SourceProvenance]]:
+        """Like fetch_annotations, but also return where the annotations come from."""
         clean_id = gene_product_id.strip()
         # Ensure ID format for QuickGO (e.g. UniProtKB:P04637 or just P04637)
         if clean_id.upper().startswith("UNIPROTKB:"):
             clean_id = clean_id.split(":", 1)[1]
 
         cache_key = f"annot:{clean_id}:tax{taxon_id}:asp{aspect}:lim{limit}"
-        cached = self.cache.get("go", cache_key)
-        if cached and isinstance(cached, list):
-            return [GOAnnotation(**item) for item in cached if isinstance(item, dict)]
+        cached = self._cache_get(cache_key)
+        if cached and cached["items"]:
+            return (
+                [GOAnnotation(**item) for item in cached["items"]],
+                [SourceProvenance(**p) for p in cached["provenance"]],
+            )
 
         params: Dict[str, Any] = {
             "geneProductId": clean_id,
@@ -88,42 +119,28 @@ class GeneOntologyAdapter(BaseBioAdapter):
             params["aspect"] = aspect
 
         url = f"{self.BASE_URL}/annotation/search"
-        data = await self._request_json(url, params=params, timeout=RateLimitConfig.QUICKGO_TIMEOUT_SEC)
-        if not data:
-            return []
+        # VERSION_URL states the release of the ontology, not that of the annotations
+        response = await self.fetch(url, versioned=False, params=params, timeout=RateLimitConfig.QUICKGO_TIMEOUT_SEC)
+        if not response or not response.data:
+            return [], []
 
+        provenance = [self.provenance(response, clean_id)]
         annotations: List[GOAnnotation] = []
-        raw_results = data.get("results", [])
+        raw_results = response.data.get("results", [])
 
         # Deduplicate annotations by (go_id, aspect, evidence_code)
         seen_keys = set()
         for res in raw_results:
-            go_id = res.get("goId")
-            if not go_id:
+            annotation = self.normalize({**res, "goAspect": res.get("goAspect") or aspect})
+            if not annotation:
                 continue
 
-            go_aspect = res.get("goAspect") or aspect or "unknown"
-            go_name = res.get("goName")
-            go_evidence = res.get("goEvidence")
-            eco_id = res.get("evidenceCode")
-            assigned_by = res.get("assignedBy")
-
-            dedup_key = (go_id, go_aspect, go_evidence)
+            dedup_key = (annotation.go_id, annotation.aspect, annotation.evidence_code)
             if dedup_key in seen_keys:
                 continue
             seen_keys.add(dedup_key)
 
-            annotations.append(
-                GOAnnotation(
-                    go_id=go_id,
-                    name=go_name,
-                    aspect=go_aspect,
-                    evidence_code=go_evidence,
-                    eco_id=eco_id,
-                    assigned_by=assigned_by,
-                    definition=None
-                )
-            )
+            annotations.append(annotation)
 
         # Batch resolve term names if missing from annotation payload
         missing_names_ids = list({a.go_id for a in annotations if not a.name})
@@ -146,5 +163,8 @@ class GeneOntologyAdapter(BaseBioAdapter):
 
         # Cache results as list of dicts, unless term names are missing because of an outage
         if names_complete:
-            self.cache.set("go", cache_key, [a.model_dump() for a in annotations])
-        return annotations
+            self._cache_set(cache_key, {
+                "items": [a.model_dump() for a in annotations],
+                "provenance": [p.model_dump() for p in provenance],
+            })
+        return annotations, provenance
