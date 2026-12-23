@@ -54,13 +54,12 @@ src/biocontext/
 BioContext follows an extensible adapter pattern. To connect a new biological database:
 
 ### Step 1: Subclass `BaseBioAdapter`
-All adapters must inherit from `BaseBioAdapter` in [`base.py`](file:///home/nanda/projects/biocontext/src/biocontext/base.py):
+All adapters must inherit from `BaseBioAdapter` in [`base.py`](src/biocontext/base.py):
 
 ```python
 from typing import Optional, Dict, Any
-import httpx
 from biocontext.base import BaseBioAdapter, SQLiteCache
-from biocontext.config import ClientConfig, RateLimitConfig
+from biocontext.config import ClientConfig
 
 class MyNewBioAdapter(BaseBioAdapter):
     """Adapter for MyNewDatabase REST API."""
@@ -78,13 +77,11 @@ class MyNewBioAdapter(BaseBioAdapter):
         if cached:
             return cached
 
-        # 2. Query external API with rate limiting & error handling
-        url = f"{self.BASE_URL}/records/{query_id}"
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.get(url, headers=self.headers)
-            if resp.status_code != 200:
-                return None
-            data = resp.json()
+        # 2. Query the API. _request_json retries, returns None for "not found",
+        #    and raises UpstreamError when the source does not answer
+        data = await self._request_json(f"{self.BASE_URL}/records/{query_id}")
+        if not data:
+            return None
 
         # 3. Store in cache & return
         self.cache.set("mynewdb", cache_key, data)
@@ -92,7 +89,7 @@ class MyNewBioAdapter(BaseBioAdapter):
 ```
 
 ### Step 2: Define Strongly-Typed Schemas
-Add domain models in [`schemas.py`](file:///home/nanda/projects/biocontext/src/biocontext/schemas.py) using Pydantic v2:
+Add domain models in [`schemas.py`](src/biocontext/schemas.py) using Pydantic v2:
 ```python
 class MyEntity(BaseModel):
     id: str
@@ -101,7 +98,7 @@ class MyEntity(BaseModel):
 ```
 
 ### Step 3: Wire into `EntityResolver` and `server.py`
-1. Instantiate the adapter in `EntityResolver.__init__()` ([`resolver.py`](file:///home/nanda/projects/biocontext/src/biocontext/resolver.py)).
+1. Instantiate the adapter in `EntityResolver.__init__()` ([`resolver.py`](src/biocontext/resolver.py)).
 2. Expose an MCP tool in `server.py` decorated with `@mcp.tool()` for AI clients.
 3. Register the CLI subcommand in `config.py` and `cli.py`.
 
