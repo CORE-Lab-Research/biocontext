@@ -71,6 +71,11 @@ class GeneEntity(BaseModel):
 
 
 
+class AnnotatedGene(GeneEntity):
+    """Gene entity with a description of its function."""
+    summary: Optional[str] = Field(None, description="Description of the gene and its function, usually written by RefSeq")
+
+
 class ProteinEntity(BaseModel):
     """Standardized representation of a protein entity."""
     accession: str = Field(..., description="Primary UniProt accession (e.g. P04637)")
