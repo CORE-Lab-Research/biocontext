@@ -1,0 +1,118 @@
+name: Docker image
+
+# Pull requests build and test the image. Published releases also push it to GHCR.
+# Run manually to publish the image for an existing release tag.
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - .dockerignore
+      - .github/workflows/docker.yml
+      - Dockerfile
+      - docker-compose.yml
+      - pyproject.toml
+      - src/**
+  release:
+    types: [ published ]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish, e.g. v1.0.3
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/core-lab-research/biocontext
+  RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  image:
+    # Forks can publish releases too, but only this repository owns the image
+    if: github.event_name == 'pull_request' || github.repository == 'CORE-Lab-Research/biocontext'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.RELEASE_TAG && format('refs/tags/{0}', env.RELEASE_TAG) || '' }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build image for testing
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: biocontext:test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Check that the cache is stored on the volume
+        run: |
+          docker run --rm -v smoke:/data biocontext:test cache stats | tee stats.json
+          jq -e '.db_path == "/data/biocontext_cache.db"' stats.json
+          docker run --rm -v smoke:/data --entrypoint test biocontext:test -s /data/biocontext_cache.db
+
+      - name: Check that the MCP server lists its tools
+        run: |
+          {
+            echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke-test","version":"0"}}}'
+            echo '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+            echo '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+            sleep 10
+          } | docker run -i --rm biocontext:test > mcp.jsonl
+          jq -se 'map(select(.id == 2)) | .[0].result.tools | map(.name) | index("resolve_gene") != null' mcp.jsonl
+
+      - name: Check the package version against the release tag
+        if: github.event_name != 'pull_request'
+        run: |
+          version=$(docker run --rm --entrypoint python biocontext:test -c "import biocontext; print(biocontext.__version__)")
+          test "v$version" = "$RELEASE_TAG"
+
+      - name: Find out whether this is the latest release
+        if: github.event_name != 'pull_request'
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [ "$latest" = "$RELEASE_TAG" ]; then echo "latest=true"; else echo "latest=false"; fi >> "$GITHUB_OUTPUT"
+
+      - name: Prepare image tags
+        if: github.event_name != 'pull_request'
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: latest=${{ steps.release.outputs.latest }}
+          tags: type=semver,pattern={{version}},value=${{ env.RELEASE_TAG }}
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up QEMU for arm64
+        if: github.event_name != 'pull_request'
+        uses: docker/setup-qemu-action@v4
+
+      - name: Build and push image
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
