@@ -126,7 +126,7 @@ class FakeUpstream:
         if host == "reactome.org" and "/mapping/UniProt/P48754/" in path:
             return 200, [{"stId": "R-MMU-1", "displayName": "fake mouse pathway", "speciesName": "Mus musculus"}]
         if host == "www.ebi.ac.uk" and path.endswith("/annotation/search"):
-            if params["geneProductId"] == "P48754" and params["taxonId"] == 10090:
+            if params["geneProductId"] == "P48754" and params["taxonId"] == "10090":
                 return 200, {"results": [{"goId": "GO:0000001", "goName": "fake process",
                                           "goAspect": params["aspect"], "goEvidence": "IDA"}]}
             return 200, {"results": []}
@@ -142,19 +142,11 @@ class FakeUpstream:
 def upstream(monkeypatch):
     fake = FakeUpstream()
 
-    async def respond(url, params=None):
-        status, body = fake.handle(str(url), params or {})
-        return httpx.Response(status, json=body, request=httpx.Request("GET", str(url)))
+    async def respond(self, request):
+        status, body = fake.handle(str(request.url.copy_with(query=None)), dict(request.url.params))
+        return httpx.Response(status, json=body)
 
-    async def request(self, method, url, params=None, **kwargs):
-        return await respond(url, params)
-
-    async def get_or_post(self, url, params=None, **kwargs):
-        return await respond(url, params)
-
-    monkeypatch.setattr(httpx.AsyncClient, "request", request)
-    monkeypatch.setattr(httpx.AsyncClient, "get", get_or_post)
-    monkeypatch.setattr(httpx.AsyncClient, "post", get_or_post)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", respond)
     monkeypatch.setattr("biocontext.base.RETRY_BACKOFF_SEC", 0.0, raising=False)
     return fake
 

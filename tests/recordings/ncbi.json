@@ -1,0 +1,303 @@
+{
+ "source": "NCBI",
+ "licence": "No restrictions placed by NCBI; submitters may claim rights",
+ "recorded_at": "2026-12-23T10:13:07Z",
+ "note": "Real responses, shortened by tests/recorded_upstream.py",
+ "exchanges": [
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi",
+    "params": {
+     "db": "gene",
+     "id": "7157",
+     "retmode": "json"
+    }
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json; charset=UTF-8"
+   },
+   "body": {
+    "header": {
+     "type": "esummary",
+     "version": "0.3"
+    },
+    "result": {
+     "uids": [
+      "7157"
+     ],
+     "7157": {
+      "uid": "7157",
+      "name": "TP53",
+      "description": "tumor protein p53",
+      "status": "",
+      "currentid": "",
+      "chromosome": "17",
+      "geneticsource": "genomic",
+      "maplocation": "17p13.1",
+      "otheraliases": "BCC7, BMFS5, LFS1, P53, TRP53",
+      "otherdesignations": "cellular tumor antigen p53|antigen NY-CO-13|mutant tumor protein 53|phosphoprotein p53|transformation-related protein 53|tumor protein 53|tumor supressor p53",
+      "nomenclaturesymbol": "TP53",
+      "nomenclaturename": "tumor protein p53",
+      "nomenclaturestatus": "Official",
+      "mim": [
+       "191170"
+      ],
+      "genomicinfo": [
+       {
+        "chrloc": "17",
+        "chraccver": "NC_000017.11",
+        "chrstart": 7687489,
+        "chrstop": 7668420,
+        "exoncount": 13
+       }
+      ],
+      "geneweight": 846536,
+      "summary": "This gene encodes a tumor suppressor protein containing transcriptional activation, DNA binding, and oligomerization domains. The encoded protein responds to diverse cellular stresses to regulate expression of target genes, thereby inducing cell cycle arrest, apoptosis, senescence, DNA repair, or changes in metabolism. Mutations in this gene are associated with a variety of human cancers, including hereditary cancers such as Li-Fraumeni syndrome. Alternative splicing of this gene and the use of alternate promoters result in multiple transcript variants and isoforms. Additional isoforms have also been shown to result from the use of alternate translation initiation codons from identical transcript variants (PMIDs: 12032546, 20937277). [provided by RefSeq, Dec 2016]",
+      "chrsort": "17",
+      "chrstart": 7668420,
+      "organism": {
+       "scientificname": "Homo sapiens",
+       "commonname": "human",
+       "taxid": 9606
+      },
+      "locationhist": [
+       {
+        "annotationrelease": "RS_2026_11",
+        "assemblyaccver": "GCF_000001405.40",
+        "chraccver": "NC_000017.11",
+        "chrstart": 7687489,
+        "chrstop": 7668420
+       },
+       {
+        "annotationrelease": "RS_2026_11",
+        "assemblyaccver": "GCF_009914755.1",
+        "chraccver": "NC_060941.1",
+        "chrstart": 7591593,
+        "chrstop": 7572543
+       },
+       {
+        "annotationrelease": "RS_2025_08",
+        "assemblyaccver": "GCF_000001405.40",
+        "chraccver": "NC_000017.11",
+        "chrstart": 7687489,
+        "chrstop": 7668420
+       },
+       {
+        "annotationrelease": "RS_2025_08",
+        "assemblyaccver": "GCF_009914755.1",
+        "chraccver": "NC_060941.1",
+        "chrstart": 7591593,
+        "chrstop": 7572543
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
+    "params": {
+     "db": "gene",
+     "retmax": "1",
+     "retmode": "json",
+     "term": "(Trp53[Gene Name]) AND 10090[Taxonomy ID]"
+    }
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json; charset=UTF-8"
+   },
+   "body": {
+    "header": {
+     "type": "esearch",
+     "version": "0.3"
+    },
+    "esearchresult": {
+     "count": "1",
+     "retmax": "1",
+     "retstart": "0",
+     "idlist": [
+      "22059"
+     ],
+     "translationset": [],
+     "translationstack": [
+      {
+       "term": "Trp53[Gene Name]",
+       "field": "Gene Name",
+       "count": "5",
+       "explode": "N"
+      },
+      {
+       "term": "10090[Taxonomy ID]",
+       "field": "Taxonomy ID",
+       "count": "251765",
+       "explode": "N"
+      },
+      "AND"
+     ],
+     "querytranslation": "Trp53[Gene Name] AND 10090[Taxonomy ID]"
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi",
+    "params": {
+     "db": "gene",
+     "id": "22059",
+     "retmode": "json"
+    }
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json; charset=UTF-8"
+   },
+   "body": {
+    "header": {
+     "type": "esummary",
+     "version": "0.3"
+    },
+    "result": {
+     "uids": [
+      "22059"
+     ],
+     "22059": {
+      "uid": "22059",
+      "name": "Trp53",
+      "description": "transformation related protein 53",
+      "status": "",
+      "currentid": "",
+      "chromosome": "11",
+      "geneticsource": "genomic",
+      "maplocation": "11 42.83 cM",
+      "otheraliases": "Tp53, bbl, bfy, bhy, p44, p53",
+      "otherdesignations": "cellular tumor antigen p53|ME-delta123p53|mutant p53|p53 cellular tumor antigen|tumor suppressor p53|tumor supressor p53",
+      "nomenclaturesymbol": "Trp53",
+      "nomenclaturename": "transformation related protein 53",
+      "nomenclaturestatus": "Official",
+      "mim": [],
+      "genomicinfo": [
+       {
+        "chrloc": "11",
+        "chraccver": "NC_000077.7",
+        "chrstart": 69471173,
+        "chrstop": 69482698,
+        "exoncount": 12
+       }
+      ],
+      "geneweight": 230344,
+      "summary": "This gene encodes tumor protein p53, which responds to diverse cellular stresses to regulate target genes that induce cell cycle arrest, apoptosis, senescence, DNA repair, or changes in metabolism. p53 protein is expressed at low level in normal cells and at a high level in a variety of transformed cell lines, where it's believed to contribute to transformation and malignancy. p53 is a DNA-binding protein containing transcription activation, DNA-binding, and oligomerization domains. It is postulated to bind to a p53-binding site and activate expression of downstream genes that inhibit growth and/or invasion, and thus function as a tumor suppressor. Mice deficient for this gene are developmentally normal but are susceptible to spontaneous tumors. Evidence to date shows that this gene contains one promoter, in contrast to alternative promoters of the human gene, and transcribes a few of splice variants which encode different isoforms, although the biological validity or the full-length nature of some variants has not been determined. [provided by RefSeq, Jul 2008]",
+      "chrsort": "11",
+      "chrstart": 69471173,
+      "organism": {
+       "scientificname": "Mus musculus",
+       "commonname": "house mouse",
+       "taxid": 10090
+      },
+      "locationhist": [
+       {
+        "annotationrelease": "RS_2024_02",
+        "assemblyaccver": "GCF_000001635.27",
+        "chraccver": "NC_000077.7",
+        "chrstart": 69471173,
+        "chrstop": 69482698
+       },
+       {
+        "annotationrelease": "RS_2023_04",
+        "assemblyaccver": "GCF_000001635.27",
+        "chraccver": "NC_000077.7",
+        "chrstart": 69471173,
+        "chrstop": 69482698
+       },
+       {
+        "annotationrelease": "108.20200622",
+        "assemblyaccver": "GCF_000001635.26",
+        "chraccver": "NC_000077.6",
+        "chrstart": 69580347,
+        "chrstop": 69591872
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi",
+    "params": {
+     "db": "gene",
+     "id": "999999999",
+     "retmode": "json"
+    }
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json; charset=UTF-8"
+   },
+   "body": {
+    "header": {
+     "type": "esummary",
+     "version": "0.3"
+    },
+    "result": {
+     "uids": [
+      "999999999"
+     ],
+     "999999999": {
+      "uid": "999999999",
+      "error": "cannot get document summary"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
+    "params": {
+     "db": "gene",
+     "retmax": "1",
+     "retmode": "json",
+     "term": "(NOTAGENE1[Gene Name]) AND 9606[Taxonomy ID]"
+    }
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json; charset=UTF-8"
+   },
+   "body": {
+    "header": {
+     "type": "esearch",
+     "version": "0.3"
+    },
+    "esearchresult": {
+     "count": "0",
+     "retmax": "0",
+     "retstart": "0",
+     "idlist": [],
+     "translationset": [],
+     "querytranslation": "(NOTAGENE1[Gene Name]) AND 9606[Taxonomy ID]",
+     "errorlist": {
+      "phrasesnotfound": [
+       "NOTAGENE1[Gene Name]"
+      ],
+      "fieldsnotfound": []
+     },
+     "warninglist": {
+      "phrasesignored": [],
+      "quotedphrasesnotfound": [],
+      "outputmessages": [
+       "No items found."
+      ]
+     }
+    }
+   }
+  }
+ ]
+}

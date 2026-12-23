@@ -143,7 +143,7 @@ class GeneOntologyAdapter(BaseBioAdapter):
             annotations.append(annotation)
 
         # Batch resolve term names if missing from annotation payload
-        missing_names_ids = list({a.go_id for a in annotations if not a.name})
+        missing_names_ids = list(dict.fromkeys(a.go_id for a in annotations if not a.name))
         names_complete = True
         # Query in batches of up to 50 terms
         term_names_map: Dict[str, str] = {}

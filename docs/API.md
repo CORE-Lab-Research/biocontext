@@ -210,6 +210,18 @@ An empty result means the source has no data. A source that does not answer afte
 
 An `unresolved` result that carries `upstream_unavailable` means the entity could not be checked, not that it does not exist.
 
+### Request Limits
+Every request to a source is limited, so that a slow or oversized answer cannot block a client or fill its memory:
+
+| Limit | Value |
+| :--- | :--- |
+| Connecting | 10 s |
+| One attempt in total | 30 s |
+| Response body, decompressed | 8 MiB |
+| Requests per second | Set per source in `RateLimitConfig` |
+
+A timeout is retried like other transient failures. A response that is too large is not: it is reported as an upstream error that asks for fewer results. In practice only literature searches with a `limit` of about 300 or more get that large.
+
 ### Provenance
 Genes, proteins, orthologs, diseases, publications, GO terms, pathway details and the annotation, pathway, disease association and literature results have a `provenance` list with one entry per source record used. For `resolve_gene` it is in `resolved_entity` and in each of the `alternative_matches`.
 

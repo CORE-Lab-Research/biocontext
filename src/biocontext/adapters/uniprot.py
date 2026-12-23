@@ -3,7 +3,7 @@
 from typing import Any, Dict, Optional
 
 from biocontext.adapters._url import quote_path
-from biocontext.base import BaseBioAdapter, SQLiteCache
+from biocontext.base import AsyncRateLimiter, BaseBioAdapter, SQLiteCache
 from biocontext.config import ClientConfig, RateLimitConfig
 from biocontext.schemas import ProteinEntity
 
@@ -19,6 +19,7 @@ class UniProtAdapter(BaseBioAdapter):
         super().__init__(name="UniProt", cache=cache)
         self.email = ClientConfig.get_email(email)
         self.headers = ClientConfig.get_headers(self.email)
+        self.rate_limiter = AsyncRateLimiter(requests_per_second=RateLimitConfig.UNIPROT_RPS)
 
     def _stated_version(self, data: Any, headers: Dict[str, str]) -> Optional[str]:
         return headers.get("x-uniprot-release")

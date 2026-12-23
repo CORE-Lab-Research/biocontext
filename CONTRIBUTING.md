@@ -60,7 +60,7 @@ Add a module for the source in `src/biocontext/adapters/` and export the class i
 ```python
 from typing import Any, Dict, Optional
 from biocontext.adapters._url import quote_path
-from biocontext.base import BaseBioAdapter, SQLiteCache
+from biocontext.base import AsyncRateLimiter, BaseBioAdapter, SQLiteCache
 from biocontext.config import ClientConfig
 from biocontext.schemas import MyEntity
 
@@ -74,6 +74,7 @@ class MyNewBioAdapter(BaseBioAdapter):
         super().__init__(name="MyNewDatabase", cache=cache)
         self.email = ClientConfig.get_email(email)
         self.headers = ClientConfig.get_headers(self.email)
+        self.rate_limiter = AsyncRateLimiter(requests_per_second=5.0)
 
     def normalize(self, record: Dict[str, Any]) -> Optional[MyEntity]:
         """Validate a raw record and convert it to a model."""
@@ -129,6 +130,13 @@ All contributions must pass existing tests and include tests for new functionali
    Every test outside the offline modules (e.g. `tests/test_resolver_integrity.py`) calls live upstream APIs and is
    marked `network` automatically by `tests/conftest.py`. Add new offline modules to
    `OFFLINE_MODULES` there.
+
+   Adapters are tested offline against recorded responses in `tests/recordings/`. For a new adapter, or
+   when an adapter sends a different request, add its calls to `CALLS` in `tests/recorded_upstream.py`,
+   record them, and check the shortened result before committing it:
+   ```bash
+   uv run python tests/recorded_upstream.py HGNC
+   ```
 
    **Then run the full test suite** (live APIs, takes several minutes; each test is capped
    at 120 s by `pytest-timeout`):

@@ -1,0 +1,361 @@
+{
+ "source": "MGI",
+ "licence": "CC-BY-4.0",
+ "recorded_at": "2026-12-23T10:13:05Z",
+ "note": "Real responses, shortened by tests/recorded_upstream.py",
+ "exchanges": [
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://www.alliancegenome.org/api/gene/MGI:98834",
+    "params": {}
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "category": "gene_summary",
+    "searchable": false,
+    "gene": {
+     "crossReferences": [
+      {
+       "referencedCurie": "NCBI_Gene:22059",
+       "displayName": "GEO",
+       "resourceDescriptorPage": {
+        "name": "gene/other_expression",
+        "urlTemplate": "https://www.ncbi.nlm.nih.gov/sites/entrez?Db=geoprofiles&DbFrom=gene&Cmd=Link&LinkName=gene_geoprofiles&LinkReadableName=GEO%20Profiles&IdsFromResult=[%s]"
+       }
+      },
+      {
+       "referencedCurie": "UniProtKB:A0A158SIS7",
+       "displayName": "UniProtKB:A0A158SIS7",
+       "resourceDescriptorPage": {
+        "name": "default",
+        "urlTemplate": "http://www.uniprot.org/uniprot/[%s]"
+       }
+      },
+      {
+       "referencedCurie": "UniProtKB:A0A5Q0MU23",
+       "displayName": "UniProtKB:A0A5Q0MU23",
+       "resourceDescriptorPage": {
+        "name": "default",
+        "urlTemplate": "http://www.uniprot.org/uniprot/[%s]"
+       }
+      },
+      {
+       "referencedCurie": "UniProtKB:I7HIK9",
+       "displayName": "UniProtKB:I7HIK9",
+       "resourceDescriptorPage": {
+        "name": "default",
+        "urlTemplate": "http://www.uniprot.org/uniprot/[%s]"
+       }
+      },
+      {
+       "referencedCurie": "UniProtKB:O70366",
+       "displayName": "UniProtKB:O70366",
+       "resourceDescriptorPage": {
+        "name": "default",
+        "urlTemplate": "http://www.uniprot.org/uniprot/[%s]"
+       }
+      },
+      {
+       "referencedCurie": "UniProtKB:P02340",
+       "displayName": "UniProtKB:P02340",
+       "resourceDescriptorPage": {
+        "name": "default",
+        "urlTemplate": "http://www.uniprot.org/uniprot/[%s]"
+       }
+      },
+      {
+       "referencedCurie": "UniProtKB:Q3UGQ1",
+       "displayName": "UniProtKB:Q3UGQ1",
+       "resourceDescriptorPage": {
+        "name": "default",
+        "urlTemplate": "http://www.uniprot.org/uniprot/[%s]"
+       }
+      },
+      {
+       "referencedCurie": "UniProtKB:Q549C9",
+       "displayName": "UniProtKB:Q549C9",
+       "resourceDescriptorPage": {
+        "name": "default",
+        "urlTemplate": "http://www.uniprot.org/uniprot/[%s]"
+       }
+      },
+      {
+       "referencedCurie": "UniProtKB:Q64451",
+       "displayName": "UniProtKB:Q64451",
+       "resourceDescriptorPage": {
+        "name": "default",
+        "urlTemplate": "http://www.uniprot.org/uniprot/[%s]"
+       }
+      },
+      {
+       "referencedCurie": "UniProtKB:Q6TDG9",
+       "displayName": "UniProtKB:Q6TDG9",
+       "resourceDescriptorPage": {
+        "name": "default",
+        "urlTemplate": "http://www.uniprot.org/uniprot/[%s]"
+       }
+      },
+      {
+       "referencedCurie": "UniProtKB:Q80ZA1",
+       "displayName": "UniProtKB:Q80ZA1",
+       "resourceDescriptorPage": {
+        "name": "default",
+        "urlTemplate": "http://www.uniprot.org/uniprot/[%s]"
+       }
+      },
+      {
+       "referencedCurie": "UniProtKB:Q8C526",
+       "displayName": "UniProtKB:Q8C526",
+       "resourceDescriptorPage": {
+        "name": "default",
+        "urlTemplate": "http://www.uniprot.org/uniprot/[%s]"
+       }
+      },
+      {
+       "referencedCurie": "UniProtKB:Q91XH8",
+       "displayName": "UniProtKB:Q91XH8",
+       "resourceDescriptorPage": {
+        "name": "default",
+        "urlTemplate": "http://www.uniprot.org/uniprot/[%s]"
+       }
+      },
+      {
+       "referencedCurie": "UniProtKB:Q9ER40",
+       "displayName": "UniProtKB:Q9ER40",
+       "resourceDescriptorPage": {
+        "name": "default",
+        "urlTemplate": "http://www.uniprot.org/uniprot/[%s]"
+       }
+      },
+      {
+       "referencedCurie": "UniProtKB:W5VJU6",
+       "displayName": "UniProtKB:W5VJU6",
+       "resourceDescriptorPage": {
+        "name": "default",
+        "urlTemplate": "http://www.uniprot.org/uniprot/[%s]"
+       }
+      },
+      {
+       "referencedCurie": "ENSEMBL:ENSMUSG00000059552",
+       "displayName": "ENSEMBL:ENSMUSG00000059552",
+       "resourceDescriptorPage": {
+        "name": "default",
+        "urlTemplate": "http://www.ensembl.org/id/[%s]"
+       }
+      },
+      {
+       "referencedCurie": "MGI:98834",
+       "displayName": "MGI:98834",
+       "resourceDescriptorPage": {
+        "name": "gene",
+        "urlTemplate": "http://www.informatics.jax.org/marker/MGI:[%s]"
+       }
+      },
+      {
+       "referencedCurie": "MGI:98834",
+       "displayName": "MGI:98834",
+       "resourceDescriptorPage": {
+        "name": "gene/references",
+        "urlTemplate": "http://www.informatics.jax.org/reference/marker/MGI:[%s]"
+       }
+      },
+      {
+       "referencedCurie": "MGI:98834",
+       "displayName": "MGI:98834",
+       "resourceDescriptorPage": {
+        "name": "gene/expression",
+        "urlTemplate": "http://www.informatics.jax.org/gxd/marker/MGI:[%s]"
+       }
+      },
+      {
+       "referencedCurie": "MGI:98834",
+       "displayName": "MGI:98834",
+       "resourceDescriptorPage": {
+        "name": "gene/expression_images",
+        "urlTemplate": "http://www.informatics.jax.org/gxd/marker/MGI:[%s]?tab=imagestab"
+       }
+      },
+      {
+       "referencedCurie": "MGI:98834",
+       "displayName": "MGI:98834",
+       "resourceDescriptorPage": {
+        "name": "gene/phenotypes",
+        "urlTemplate": "http://www.informatics.jax.org/marker/phenotypes/MGI:[%s]"
+       }
+      },
+      {
+       "referencedCurie": "NCBI_Gene:22059",
+       "displayName": "NCBI_Gene:22059",
+       "resourceDescriptorPage": {
+        "name": "default",
+        "urlTemplate": "https://www.ncbi.nlm.nih.gov/gene/[%s]"
+       }
+      },
+      {
+       "referencedCurie": "PANTHER:PTHR11447",
+       "displayName": "PANTHER:PTHR11447",
+       "resourceDescriptorPage": {
+        "name": "default",
+        "urlTemplate": "http://pantherdb.org/panther/family.do?clsAccession=[%s]"
+       }
+      },
+      {
+       "referencedCurie": "MGI:98834",
+       "displayName": "MGI:98834",
+       "resourceDescriptorPage": {
+        "name": "gene/phenotypes_impc",
+        "urlTemplate": "https://www.mousephenotype.org/data/genes/MGI:[%s]"
+       }
+      },
+      {
+       "referencedCurie": "UniProtKB:F6V780",
+       "displayName": "UniProtKB:F6V780",
+       "resourceDescriptorPage": {
+        "name": "default",
+        "urlTemplate": "http://www.uniprot.org/uniprot/[%s]"
+       }
+      },
+      {
+       "referencedCurie": "ENSEMBL:ENSMUSG00000059552",
+       "displayName": "Expression Atlas",
+       "resourceDescriptorPage": {
+        "name": "expression_atlas",
+        "urlTemplate": "http://www.ebi.ac.uk/gxa/genes/[%s]"
+       }
+      },
+      {
+       "referencedCurie": "NCBI_Gene:22059",
+       "displayName": "BioGRID CRISPR Screen Cell Line Phenotypes",
+       "resourceDescriptorPage": {
+        "name": "biogrid/orcs",
+        "urlTemplate": "https://orcs.thebiogrid.org/Gene/[%s]"
+       }
+      }
+     ],
+     "geneSymbol": {
+      "formatText": "Trp53",
+      "displayText": "Trp53"
+     },
+     "geneFullName": {
+      "formatText": "transformation related protein 53",
+      "displayText": "transformation related protein 53"
+     },
+     "geneSynonyms": [
+      {
+       "formatText": "p53",
+       "displayText": "p53"
+      },
+      {
+       "formatText": "p44",
+       "displayText": "p44"
+      }
+     ],
+     "geneGenomicLocationAssociations": [
+      {
+       "start": 69471174,
+       "end": 69482699,
+       "geneGenomicLocationAssociationObject": {
+        "type": "AssemblyComponent",
+        "curie": "AGRKB:119000000001950",
+        "primaryExternalId": "RefSeq:NC_000077.7",
+        "dataProvider": {
+         "type": "AllianceMember",
+         "abbreviation": "MGI",
+         "fullName": "Mouse Genome Informatics",
+         "hasInferredGenePhenotypeAnnotations": false,
+         "hasAssertedGenePhenotypeAnnotations": false,
+         "hasInferredAllelePhenotypeAnnotations": false,
+         "hasAssertedAllelePhenotypeAnnotations": false
+        },
+        "taxon": {
+         "curie": "NCBITaxon:10090",
+         "name": "Mus musculus",
+         "descendantCount": 0,
+         "species": {
+          "fullName": "Mus musculus",
+          "abbreviation": "Mmu",
+          "displayName": "MGI",
+          "commonNames": [
+           "mouse",
+           "mmu"
+          ],
+          "dataProvider": {
+           "type": "AllianceMember",
+           "abbreviation": "MGI",
+           "fullName": "Mouse Genome Informatics",
+           "hasInferredGenePhenotypeAnnotations": false,
+           "hasAssertedGenePhenotypeAnnotations": false,
+           "hasInferredAllelePhenotypeAnnotations": false,
+           "hasAssertedAllelePhenotypeAnnotations": false
+          },
+          "genomeAssembly": {
+           "type": "GenomeAssembly",
+           "curie": "AGRKB:120000000000008",
+           "primaryExternalId": "GRCm39",
+           "dataProvider": {
+            "type": "AllianceMember",
+            "abbreviation": "MGI",
+            "fullName": "Mouse Genome Informatics",
+            "hasInferredGenePhenotypeAnnotations": false,
+            "hasAssertedGenePhenotypeAnnotations": false,
+            "hasInferredAllelePhenotypeAnnotations": false,
+            "hasAssertedAllelePhenotypeAnnotations": false
+           }
+          }
+         }
+        },
+        "name": "11"
+       },
+       "strand": "+"
+      }
+     ]
+    },
+    "referenceCuries": [
+     "AGRKB:101000000996653",
+     "AGRKB:101000000208907",
+     "AGRKB:101000000912141",
+     "AGRKB:101000000275746"
+    ]
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://www.alliancegenome.org/api/releaseInfo",
+    "params": {}
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "category": "release_info",
+    "searchable": false,
+    "releaseVersion": "9.3.0",
+    "releaseDate": "2026-12-10T05:50:13.032+00:00"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://www.alliancegenome.org/api/gene/MGI:999999999",
+    "params": {}
+   },
+   "status": 400,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "statusCode": 400,
+    "errors": [
+     "No gene found with ID: MGI:999999999"
+    ],
+    "statusCodeName": "Bad Request"
+   }
+  }
+ ]
+}

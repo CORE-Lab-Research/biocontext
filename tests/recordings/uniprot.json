@@ -1,0 +1,225 @@
+{
+ "source": "UniProt",
+ "licence": "CC-BY-4.0",
+ "recorded_at": "2026-12-23T10:14:39Z",
+ "note": "Real responses, shortened by tests/recorded_upstream.py",
+ "exchanges": [
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://rest.uniprot.org/uniprotkb/P04637.json",
+    "params": {}
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json",
+    "x-uniprot-release": "2026_04"
+   },
+   "body": {
+    "entryType": "UniProtKB reviewed (Swiss-Prot)",
+    "primaryAccession": "P04637",
+    "secondaryAccessions": [
+     "Q15086",
+     "Q15087",
+     "Q15088",
+     "Q16535"
+    ],
+    "uniProtkbId": "P53_HUMAN",
+    "entryAudit": {
+     "firstPublicDate": "1987-08-13",
+     "lastAnnotationUpdateDate": "2026-11-04",
+     "lastSequenceUpdateDate": "2009-11-24",
+     "entryVersion": 316,
+     "sequenceVersion": 4
+    },
+    "annotationScore": 5.0,
+    "organism": {
+     "scientificName": "Homo sapiens",
+     "commonName": "Human",
+     "taxonId": 9606,
+     "lineage": [
+      "Eukaryota",
+      "Metazoa",
+      "Chordata",
+      "Craniata"
+     ]
+    },
+    "proteinExistence": "1: Evidence at protein level",
+    "proteinDescription": {
+     "recommendedName": {
+      "fullName": {
+       "value": "Cellular tumor antigen p53"
+      }
+     },
+     "alternativeNames": [
+      {
+       "fullName": {
+        "value": "Antigen NY-CO-13"
+       }
+      },
+      {
+       "fullName": {
+        "value": "Phosphoprotein p53"
+       }
+      },
+      {
+       "fullName": {
+        "value": "Tumor suppressor p53"
+       }
+      }
+     ]
+    },
+    "genes": [
+     {
+      "geneName": {
+       "value": "TP53"
+      },
+      "synonyms": [
+       {
+        "value": "P53"
+       }
+      ]
+     }
+    ],
+    "sequence": {
+     "value": "MEEPQSDPSVEPPLSQETFSDLWKLLPENNVLSPLPSQAMDDLMLSPDDIEQWFTEDPGPDEAPRMPEAAPPVAPAPAAPTPAAPAPAPSWPLSSSVPSQKTYQGSYGFRLGFLHSGTAKSVTCTYSPALNKMFCQLAKTCPVQLWVDSTPPPGTRVRAMAIYKQSQHMTEVVRRCPHHERCSDSDGLAPPQHLIRVEGNLRVEYLDDRNTFRHSVVVPYEPPEVGSDCTTIHYNYMCNSSCMGGMNRRPILTIITLEDSSGNLLGRNSFEVRVCACPGRDRRTEEENLRKKGEPHHELPPGSTKRALPNNTSSSPQPKKKPLDGEYFTLQIRGRERFEMFRELNEALELKDAQAGKEPGGSRAHSSHLKSKKGQSTSRHKKLMFKTEGPDSD",
+     "length": 393,
+     "molWeight": 43653,
+     "crc64": "AD5C149FD8106131",
+     "md5": "C133DFCE69F606F20865E9008199F852"
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://rest.uniprot.org/uniprotkb/search",
+    "params": {
+     "format": "json",
+     "query": "(gene:TP53) AND (taxonomy_id:9606) AND (reviewed:true)",
+     "size": "1"
+    }
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json",
+    "x-uniprot-release": "2026_04"
+   },
+   "body": {
+    "results": [
+     {
+      "entryType": "UniProtKB reviewed (Swiss-Prot)",
+      "primaryAccession": "P04637",
+      "secondaryAccessions": [
+       "Q15086",
+       "Q15087",
+       "Q15088",
+       "Q16535"
+      ],
+      "uniProtkbId": "P53_HUMAN",
+      "entryAudit": {
+       "firstPublicDate": "1987-08-13",
+       "lastAnnotationUpdateDate": "2026-11-04",
+       "lastSequenceUpdateDate": "2009-11-24",
+       "entryVersion": 316,
+       "sequenceVersion": 4
+      },
+      "annotationScore": 5.0,
+      "organism": {
+       "scientificName": "Homo sapiens",
+       "commonName": "Human",
+       "taxonId": 9606,
+       "lineage": [
+        "Eukaryota",
+        "Metazoa",
+        "Chordata",
+        "Craniata"
+       ]
+      },
+      "proteinExistence": "1: Evidence at protein level",
+      "proteinDescription": {
+       "recommendedName": {
+        "fullName": {
+         "value": "Cellular tumor antigen p53"
+        }
+       },
+       "alternativeNames": [
+        {
+         "fullName": {
+          "value": "Antigen NY-CO-13"
+         }
+        },
+        {
+         "fullName": {
+          "value": "Phosphoprotein p53"
+         }
+        },
+        {
+         "fullName": {
+          "value": "Tumor suppressor p53"
+         }
+        }
+       ]
+      },
+      "genes": [
+       {
+        "geneName": {
+         "value": "TP53"
+        },
+        "synonyms": [
+         {
+          "value": "P53"
+         }
+        ]
+       }
+      ],
+      "sequence": {
+       "value": "MEEPQSDPSVEPPLSQETFSDLWKLLPENNVLSPLPSQAMDDLMLSPDDIEQWFTEDPGPDEAPRMPEAAPPVAPAPAAPTPAAPAPAPSWPLSSSVPSQKTYQGSYGFRLGFLHSGTAKSVTCTYSPALNKMFCQLAKTCPVQLWVDSTPPPGTRVRAMAIYKQSQHMTEVVRRCPHHERCSDSDGLAPPQHLIRVEGNLRVEYLDDRNTFRHSVVVPYEPPEVGSDCTTIHYNYMCNSSCMGGMNRRPILTIITLEDSSGNLLGRNSFEVRVCACPGRDRRTEEENLRKKGEPHHELPPGSTKRALPNNTSSSPQPKKKPLDGEYFTLQIRGRERFEMFRELNEALELKDAQAGKEPGGSRAHSSHLKSKKGQSTSRHKKLMFKTEGPDSD",
+       "length": 393,
+       "molWeight": 43653,
+       "crc64": "AD5C149FD8106131",
+       "md5": "C133DFCE69F606F20865E9008199F852"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://rest.uniprot.org/uniprotkb/Q00000.json",
+    "params": {}
+   },
+   "status": 404,
+   "headers": {
+    "content-type": "application/json",
+    "x-uniprot-release": "2026_04"
+   },
+   "body": {
+    "url": "http://rest.uniprot.org/uniprotkb/Q00000",
+    "messages": [
+     "Resource not found"
+    ]
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://rest.uniprot.org/uniprotkb/search",
+    "params": {
+     "format": "json",
+     "query": "(gene:NOTAGENE1) AND (taxonomy_id:9606) AND (reviewed:true)",
+     "size": "1"
+    }
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json",
+    "x-uniprot-release": "2026_04"
+   },
+   "body": {
+    "results": []
+   }
+  }
+ ]
+}

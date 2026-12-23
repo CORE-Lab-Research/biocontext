@@ -1,0 +1,152 @@
+{
+ "source": "OpenTargets",
+ "licence": "CC0-1.0",
+ "recorded_at": "2026-12-23T10:13:05Z",
+ "note": "Real responses, shortened by tests/recorded_upstream.py",
+ "exchanges": [
+  {
+   "request": {
+    "method": "POST",
+    "url": "https://api.platform.opentargets.org/api/v4/graphql",
+    "params": {},
+    "json": {
+     "query": "query TargetDiseases($ensemblId: String!, $size: Int!) { meta { dataVersion { year month iteration } } target(ensemblId: $ensemblId) { id approvedSymbol approvedName associatedDiseases(page: {size: $size, index: 0}) { count rows { score datatypeScores { id score } disease { id name } } } } }",
+     "variables": {
+      "ensemblId": "ENSG00000157764",
+      "size": 3
+     }
+    }
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "data": {
+     "meta": {
+      "dataVersion": {
+       "year": "26",
+       "month": "09",
+       "iteration": null
+      }
+     },
+     "target": {
+      "id": "ENSG00000157764",
+      "approvedSymbol": "BRAF",
+      "approvedName": "B-Raf proto-oncogene, serine/threonine kinase",
+      "associatedDiseases": {
+       "count": 2928,
+       "rows": [
+        {
+         "score": 0.8769907574145904,
+         "datatypeScores": [
+          {
+           "id": "genetic_literature",
+           "score": 0.8559922475132056
+          },
+          {
+           "id": "affected_pathway",
+           "score": 0.8274613634158176
+          },
+          {
+           "id": "literature",
+           "score": 0.531450530320301
+          },
+          {
+           "id": "genetic_association",
+           "score": 0.9441994301206501
+          }
+         ],
+         "disease": {
+          "id": "MONDO_0015280",
+          "name": "cardiofaciocutaneous syndrome"
+         }
+        },
+        {
+         "score": 0.8380641899091844,
+         "datatypeScores": [
+          {
+           "id": "genetic_literature",
+           "score": 0.8230128756026254
+          },
+          {
+           "id": "affected_pathway",
+           "score": 0.9190679877429972
+          },
+          {
+           "id": "literature",
+           "score": 0.12470976761601232
+          },
+          {
+           "id": "genetic_association",
+           "score": 0.8766606399204988
+          }
+         ],
+         "disease": {
+          "id": "MONDO_0018997",
+          "name": "Noonan syndrome"
+         }
+        },
+        {
+         "score": 0.8195482573153725,
+         "datatypeScores": [
+          {
+           "id": "clinical",
+           "score": 0.9778269615497763
+          },
+          {
+           "id": "affected_pathway",
+           "score": 0.43437525605146465
+          },
+          {
+           "id": "literature",
+           "score": 0.9984273951479282
+          },
+          {
+           "id": "genetic_association",
+           "score": 0.6991204172533643
+          }
+         ],
+         "disease": {
+          "id": "MONDO_0005105",
+          "name": "melanoma"
+         }
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "POST",
+    "url": "https://api.platform.opentargets.org/api/v4/graphql",
+    "params": {},
+    "json": {
+     "query": "query TargetDiseases($ensemblId: String!, $size: Int!) { meta { dataVersion { year month iteration } } target(ensemblId: $ensemblId) { id approvedSymbol approvedName associatedDiseases(page: {size: $size, index: 0}) { count rows { score datatypeScores { id score } disease { id name } } } } }",
+     "variables": {
+      "ensemblId": "ENSG00000000000",
+      "size": 3
+     }
+    }
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "data": {
+     "meta": {
+      "dataVersion": {
+       "year": "26",
+       "month": "09",
+       "iteration": null
+      }
+     },
+     "target": null
+    }
+   }
+  }
+ ]
+}
