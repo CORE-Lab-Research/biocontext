@@ -170,7 +170,7 @@ uv run pytest tests/test_benchmark.py -v
 ```
 
 * **Accuracy**: **100% Pass Rate** across 100 benchmark cases.
-* **Test Suite**: 130 passed, 5 skipped (due to external Ensembl REST service migration).
+* **Test Suite**: 118 offline tests and 241 tests against the live databases.
 * **Multi-Layer Pipeline**: End-to-end integration verified in `tests/test_e2e_pipeline.py` (Entity Disambiguation $\rightarrow$ QuickGO Functional Annotations $\rightarrow$ Reactome Pathways).
 
 ---
@@ -180,12 +180,10 @@ uv run pytest tests/test_benchmark.py -v
 BioContext follows a strict, data-driven evolution roadmap:
 
 * **Phase 1 (v0.5.0 - Completed & Released)**: Core molecular adapters (HGNC, NCBI, UniProt, Ensembl, MGI, GO, Reactome), SQLite caching, 100 passing benchmark test cases.
-* **Phase 1.5 (v0.5.1 → v0.7.0 - In Progress)**: Disease & clinical grounding (MONDO Disease Ontology, Open Targets Platform, PubMed / Europe PMC literature intelligence).
-* **Phase 2 (v0.8.0 → v1.0.0 - Production GA)**: Ontological Knowledge Graph foundation, multi-hop relationship traversal, FastMCP hardening, and public REST API v1.
-* **Phase 2.5 (v1.1.0 → v1.7.0 - Systematic Expansion)**: Ingestion of 57 curated biomedical sources across 7 functional categories (ClinVar, CTGov v2, ChEMBL, PubTator3, cBioPortal, CPIC, etc. — specified in [PRD-35](PRD/PRD-35-BioContext-Comprehensive-Biomedical-Data-Integration.md)).
-* **Phase 3 (v2.0.0 - Clinical & Translational AI)**: Autonomous Clinical Reasoning, automated variant pathogenicity interpretation, biomarker actionability matching, and in silico hypothesis synthesis.
-
-Read the full roadmap at **[PRD/ROADMAP.md](PRD/ROADMAP.md)**.
+* **Phase 1.5 (v0.5.1 → v0.7.0 - Completed & Released)**: Disease & clinical grounding (MONDO Disease Ontology, Open Targets Platform, PubMed / Europe PMC literature intelligence).
+* **Phase 2 (v0.8.0 → v1.0.x - Completed & Released)**: Ontological Knowledge Graph foundation, multi-hop relationship traversal, FastMCP hardening, and public REST API v1.
+* **Phase 2.5 (v1.1.0 → v1.9.0 - Planned)**: A modular adapter foundation, then further curated sources that enrich the knowledge graph (e.g. ClinVar, ChEMBL, ClinicalTrials.gov, PubTator3, cBioPortal, CPIC).
+* **Phase 3 (v2.0.0 - Planned, Clinical & Translational AI)**: Autonomous Clinical Reasoning, automated variant pathogenicity interpretation, biomarker actionability matching, and in silico hypothesis synthesis.
 
 ---
 
