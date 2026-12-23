@@ -80,10 +80,11 @@ Inspects a specific Gene Ontology term definition and aspect.
 - **Arguments**: `go_id` (str, e.g. `"GO:0006915"`).
 - **Returns**: JSON `GOAnnotation`.
 
-### `get_pathways(query, taxon_id=9606, species="Homo sapiens", limit=10)`
+### `get_pathways(query, taxon_id=9606, species=None, limit=10)`
 Maps a gene/protein to biological pathways via the Reactome Content Service.
 - **Arguments**:
   - `query` (str): Gene symbol or accession.
+  - `species` (str, optional): Species name, e.g. `"Mus musculus"`. Defaults to the species of the resolved gene.
   - `limit` (int): Maximum pathways to return.
 - **Returns**: JSON `PathwayContext`.
 

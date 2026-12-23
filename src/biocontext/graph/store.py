@@ -82,13 +82,14 @@ class InMemoryGraphStore:
         if root_id not in self._nodes:
             raise KeyError(f"Root node '{root_id}' not found in graph.")
 
-        visited_nodes: Set[str] = {root_id}
-        frontier: Set[str] = {root_id}
+        # Insertion-ordered (root first), so that the output is the same in every process
+        visited_nodes: Dict[str, None] = {root_id: None}
+        frontier: List[str] = [root_id]
         collected_edges: List[GraphEdge] = []
         seen_edges: Set[tuple] = set()
 
         for _ in range(max_depth):
-            next_frontier: Set[str] = set()
+            next_frontier: List[str] = []
             for current_id in frontier:
                 # Outgoing edges
                 for edge in self.get_outgoing_edges(current_id):
@@ -97,8 +98,8 @@ class InMemoryGraphStore:
                         seen_edges.add(edge_key)
                         collected_edges.append(edge)
                     if edge.target_id not in visited_nodes:
-                        visited_nodes.add(edge.target_id)
-                        next_frontier.add(edge.target_id)
+                        visited_nodes[edge.target_id] = None
+                        next_frontier.append(edge.target_id)
 
                 # Incoming edges
                 for edge in self.get_incoming_edges(current_id):
@@ -107,8 +108,8 @@ class InMemoryGraphStore:
                         seen_edges.add(edge_key)
                         collected_edges.append(edge)
                     if edge.source_id not in visited_nodes:
-                        visited_nodes.add(edge.source_id)
-                        next_frontier.add(edge.source_id)
+                        visited_nodes[edge.source_id] = None
+                        next_frontier.append(edge.source_id)
 
             frontier = next_frontier
             if not frontier:

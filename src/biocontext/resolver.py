@@ -1,7 +1,7 @@
 import asyncio
 import re
 import time
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from biocontext.adapters import (
     EnsemblAdapter,
@@ -47,6 +47,19 @@ RULE_ENRICHMENT_INCOMPLETE = "enrichment_incomplete"
 UNIPROT_ACCESSION = re.compile(
     r"(?:[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9](?:[A-Z][A-Z0-9]{2}[0-9]){1,2})(?:-\d+)?", re.IGNORECASE
 )
+
+
+CHROMOSOME = re.compile(r"(?:chr)?(\d{1,2}|[XYWZ]|MT?)(?=$|[pq\s-]|cen)", re.IGNORECASE)
+
+
+def chromosome_name(location: str) -> str:
+    """Reduce a chromosome or cytoband to the chromosome, e.g. 'chr17' or '17p13.1' to '17'."""
+    text = location.strip()
+    match = CHROMOSOME.match(text)
+    if match:
+        name = match.group(1).upper()
+        return "MT" if name == "M" else name
+    return "MT" if text.lower().startswith("mitochondri") else text.upper()
 
 
 def outage_reasons(result: ResolutionResult) -> List[MatchReason]:
@@ -97,11 +110,7 @@ class EntityResolver:
 
         # Chromosome disambiguation
         if context.chromosome and gene.location and gene.location.chromosome:
-            hint_chr = context.chromosome.lower().replace("chr", "")
-            gene_chr = gene.location.chromosome.lower().replace("chr", "")
-
-            # Match prefix e.g. "17" matches "17p13.1" or "17q12"
-            if gene_chr.startswith(hint_chr):
+            if chromosome_name(gene.location.chromosome) == chromosome_name(context.chromosome):
                 confidence = min(1.0, confidence + ScoringConfig.CHROMOSOME_MATCH_BONUS)
                 reasons.append(
                     MatchReason(
@@ -193,6 +202,26 @@ class EntityResolver:
                     gene.mgi_id = await self.ensembl.fetch_mgi_id(gene.ensembl_gene_id)
             except UpstreamError as e:
                 outages.append(e)
+            try:
+                record = await self.mgi.fetch_by_mgi_id(gene.mgi_id) if gene.mgi_id else None
+                if record:
+                    gene.ncbi_gene_id = gene.ncbi_gene_id or record.ncbi_gene_id
+                    gene.name = gene.name or record.name
+                    gene.synonyms = list(dict.fromkeys(gene.synonyms + record.synonyms))
+                    gene.uniprot_ids = list(dict.fromkeys(gene.uniprot_ids + record.uniprot_ids))
+            except UpstreamError as e:
+                outages.append(e)
+            try:
+                found = await self.uniprot.resolve_gene(gene.symbol, taxon_id=MOUSE_TAXON)
+                if found:
+                    # MGI lists accessions alphabetically, unreviewed ones included: put the reviewed entry
+                    # first. UniProt may name the gene by a synonym (Tp53 for Trp53), so trust MGI's list.
+                    accession = found["accession"]
+                    same_symbol = (found["protein"].get("gene_symbol") or "").upper() == gene.symbol.upper()
+                    if accession in gene.uniprot_ids or same_symbol:
+                        gene.uniprot_ids = list(dict.fromkeys([accession, *gene.uniprot_ids]))
+            except UpstreamError as e:
+                outages.append(e)
 
         return outages
 
@@ -237,8 +266,8 @@ class EntityResolver:
 
     @staticmethod
     def _cache_key(query: str, taxon_id: int) -> str:
-        # v2: v1 entries may hold cross-species matches or incomplete entities
-        return f"res:v2:{query}:{taxon_id}"
+        # Bump the version when stored entities would be wrong or less complete than new ones
+        return f"res:v3:{query}:{taxon_id}"
 
     async def _gene_from_protein(self, protein: ProteinEntity) -> GeneEntity:
         """Map a UniProt entry to its gene within the protein's own species."""
@@ -466,22 +495,26 @@ class EntityResolver:
             ]
         )
 
-    async def _uniprot_accession_for(self, query: str, taxon_id: int) -> Optional[str]:
-        """Map a gene query or UniProt accession to a UniProt accession.
+    async def _protein_target(self, query: str, taxon_id: int) -> Optional[Tuple[str, int, str]]:
+        """Map a gene query or UniProt accession to (accession, taxon ID, species name).
+
+        The taxon and species are those of the entity found, which can differ from taxon_id
+        when the query is a species-specific identifier.
 
         Raises UpstreamError if the mapping is unknown because a source did not answer.
         """
         if UNIPROT_ACCESSION.fullmatch(query):
             protein = await self.uniprot.fetch_by_accession(query)
             if protein:
-                return protein.accession
+                return protein.accession, protein.taxon_id, protein.species
 
         res = await self.resolve(query, taxon_id=taxon_id)
         raise_if_unavailable(res)
-        if res.resolved_entity and res.resolved_entity.uniprot_ids:
-            return res.resolved_entity.uniprot_ids[0]
+        gene = res.resolved_entity
+        if gene and gene.uniprot_ids:
+            return gene.uniprot_ids[0], gene.taxon_id, gene.species
         for reason in outage_reasons(res):
-            if reason.source in (self.hgnc.name, self.uniprot.name):
+            if reason.source in (self.hgnc.name, self.mgi.name, self.uniprot.name):
                 raise UpstreamError(reason.source, reason.details or "no details")
         return None
 
@@ -497,10 +530,11 @@ class EntityResolver:
         Resolves the gene to an authoritative UniProt accession first, then queries QuickGO.
         """
         clean_q = query.strip()
-        uniprot_acc = await self._uniprot_accession_for(clean_q, taxon_id)
-        if not uniprot_acc:
+        target = await self._protein_target(clean_q, taxon_id)
+        if not target:
             logger.warning("Could not map gene query '%s' to a UniProt accession for GO annotations", clean_q)
             return None
+        uniprot_acc, taxon_id, _ = target
 
         # Fetch annotations from QuickGO
         aspects_to_fetch = [target_aspect] if target_aspect else ["molecular_function", "biological_process", "cellular_component"]
@@ -543,23 +577,25 @@ class EntityResolver:
         self,
         query: str,
         taxon_id: int = 9606,
-        species: str = "Homo sapiens",
+        species: Optional[str] = None,
         limit: int = 25
     ) -> Optional[PathwayContext]:
         """Fetch biological pathways associated with a gene or protein query from Reactome.
 
         Resolves gene to a UniProt accession first, then queries Reactome Content Service.
+        species defaults to the species of the resolved gene or protein.
         """
         clean_q = query.strip()
-        uniprot_acc = await self._uniprot_accession_for(clean_q, taxon_id)
-        if not uniprot_acc:
+        target = await self._protein_target(clean_q, taxon_id)
+        if not target:
             logger.warning("Could not map gene query '%s' to a UniProt accession for pathway mapping", clean_q)
             return None
+        uniprot_acc, taxon_id, own_species = target
 
         # Fetch pathways from Reactome
         pathways = await self.reactome.fetch_pathways_by_uniprot(
             uniprot_accession=uniprot_acc,
-            species=species,
+            species=species or own_species.split(" (")[0],
             limit=limit
         )
 

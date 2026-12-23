@@ -5,7 +5,7 @@ failed or empty layer is visible to the caller instead of silently producing a
 smaller graph.
 """
 
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from biocontext.graph.models import (
     EdgeType,
@@ -18,7 +18,7 @@ from biocontext.graph.models import (
 from biocontext.graph.store import InMemoryGraphStore
 from biocontext.logging import get_logger
 from biocontext.resolver import EntityResolver, outage_reasons
-from biocontext.schemas import ResolutionResult
+from biocontext.schemas import GeneEntity, ResolutionResult
 
 logger = get_logger("graph.builder")
 
@@ -26,6 +26,22 @@ LAYER_PATHWAYS = "pathways"
 LAYER_GO = "go"
 LAYER_DISEASES = "diseases"
 LAYER_LITERATURE = "literature"
+
+
+HUMAN_TAXON = 9606
+
+
+def _gene_authority(gene: GeneEntity) -> Tuple[str, Optional[str]]:
+    """Return the database, and its ID, that is the authority for this gene."""
+    for database, identifier in (
+        ("HGNC", gene.hgnc_id),
+        ("MGI", gene.mgi_id),
+        ("NCBI", gene.ncbi_gene_id),
+        ("Ensembl", gene.ensembl_gene_id),
+    ):
+        if identifier:
+            return database, identifier
+    return "UniProt", gene.uniprot_ids[0] if gene.uniprot_ids else None
 
 
 class KnowledgeGraphBuilder:
@@ -84,6 +100,7 @@ class KnowledgeGraphBuilder:
 
         gene = res.resolved_entity
         gene_node_id = f"gene:{gene.symbol}"
+        authority, authority_id = _gene_authority(gene)
         store.add_node(
             GraphNode(
                 id=gene_node_id,
@@ -99,9 +116,9 @@ class KnowledgeGraphBuilder:
                     "match_status": res.match_status,
                 },
                 provenance=Provenance(
-                    source_database="HGNC",
+                    source_database=authority,
                     confidence=res.confidence_score,
-                    source_id=gene.hgnc_id,
+                    source_id=authority_id,
                 ),
             )
         )
@@ -247,6 +264,8 @@ class KnowledgeGraphBuilder:
         # Target-disease associations (Open Targets). These carry real scores.
         if not include_diseases:
             layer_status[LAYER_DISEASES] = "skipped"
+        elif gene.taxon_id != HUMAN_TAXON:
+            layer_status[LAYER_DISEASES] = "skipped: Open Targets covers human genes only"
         elif not gene.ensembl_gene_id:
             layer_status[LAYER_DISEASES] = f"{missing_id_status}: no Ensembl gene ID for gene"
         else:
