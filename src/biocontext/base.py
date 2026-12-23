@@ -4,6 +4,7 @@ from abc import ABC, abstractmethod
 from typing import Any, Collection, Dict, Optional
 import asyncio
 import json
+import os
 import sqlite3
 import time
 from pathlib import Path
@@ -28,11 +29,21 @@ class UpstreamError(RuntimeError):
         self.detail = detail
 
 
-class SQLiteCache:
-    """Persistent SQLite key-value cache with optional TTL."""
+DEFAULT_CACHE_PATH = ".cache/biocontext.db"
+DEFAULT_TTL_SEC = 7 * 86400
+# Publication lists and citation counts change daily, unlike identifiers and ontologies
+LITERATURE_TTL_SEC = 86400
 
-    def __init__(self, db_path: str = ".cache/biocontext.db", default_ttl_sec: int = 86400 * 7):
-        self.db_path = Path(db_path)
+
+class SQLiteCache:
+    """Persistent SQLite key-value cache with optional TTL.
+
+    The file is db_path if given, else the BIOCONTEXT_CACHE_PATH environment
+    variable, else .cache/biocontext.db under the working directory.
+    """
+
+    def __init__(self, db_path: Optional[str] = None, default_ttl_sec: int = DEFAULT_TTL_SEC):
+        self.db_path = Path(db_path or os.environ.get("BIOCONTEXT_CACHE_PATH") or DEFAULT_CACHE_PATH)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.default_ttl_sec = default_ttl_sec
         self._init_db()

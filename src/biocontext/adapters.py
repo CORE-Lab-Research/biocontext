@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional
 
 import os
 
-from biocontext.base import AsyncRateLimiter, BaseBioAdapter, SQLiteCache, UpstreamError
+from biocontext.base import LITERATURE_TTL_SEC, AsyncRateLimiter, BaseBioAdapter, SQLiteCache, UpstreamError
 from biocontext.config import ClientConfig, RateLimitConfig
 from biocontext.logging import get_logger
 from biocontext.schemas import (
@@ -384,7 +384,7 @@ class EnsemblAdapter(BaseBioAdapter):
         (Issue #4). However, Ensembl's beta GraphQL schema currently lacks cross-species homology/ortholog
         resolvers and remains experimental. BioContext therefore maintains the production REST interface
         with an adaptive multi-tier fallback pipeline (intraservice fallback from /homology/id to
-        /homology/symbol and from expand=1 to expand=0) combined with exponential backoff on HTTP 500/503.
+        /homology/symbol and from expand=1 to expand=0) combined with increasing retry delays on HTTP 500/503.
     """
 
     BASE_URL = "https://rest.ensembl.org"
@@ -1338,7 +1338,7 @@ class LiteratureAdapter(BaseBioAdapter):
             return None
 
         pub = self._parse_publication(results[0])
-        self.cache.set("europepmc", cache_key, pub.model_dump())
+        self.cache.set("europepmc", cache_key, pub.model_dump(), ttl_sec=LITERATURE_TTL_SEC)
         return pub
 
     async def search_publications(self, query: str, limit: int = 5) -> LiteratureContext:
@@ -1382,7 +1382,7 @@ class LiteratureAdapter(BaseBioAdapter):
             publications=publications
         )
 
-        self.cache.set("europepmc", cache_key, context.model_dump())
+        self.cache.set("europepmc", cache_key, context.model_dump(), ttl_sec=LITERATURE_TTL_SEC)
         return context
 
 
