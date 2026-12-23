@@ -40,7 +40,7 @@ src/biocontext/
 ├── base.py       # BaseBioAdapter abstract class, SQLiteCache, AsyncRateLimiter
 ├── config.py     # ClientConfig, RateLimitConfig, CLI_COMMANDS_REGISTRY
 ├── schemas.py    # Pydantic v2 domain models (GeneEntity, ProteinEntity, GOAnnotation, PathwayContext)
-├── adapters.py   # Database adapters (HGNC, NCBI, UniProt, Ensembl, MGI, QuickGO, Reactome)
+├── adapters/     # Database adapters, one module per source
 ├── resolver.py   # EntityResolver multi-authority resolution engine & batch engine
 ├── server.py     # FastMCP tool-calling interface for AI agents
 ├── cli.py        # CLI subcommand parsers and argument handlers
@@ -54,7 +54,7 @@ src/biocontext/
 BioContext follows an extensible adapter pattern. To connect a new biological database:
 
 ### Step 1: Subclass `BaseBioAdapter`
-All adapters must inherit from `BaseBioAdapter` in [`base.py`](src/biocontext/base.py):
+Add a module for the source in `src/biocontext/adapters/` and export the class in its `__init__.py`. All adapters must inherit from `BaseBioAdapter` in [`base.py`](src/biocontext/base.py):
 
 ```python
 from typing import Optional, Dict, Any
