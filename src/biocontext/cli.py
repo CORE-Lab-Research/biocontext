@@ -128,7 +128,7 @@ async def _dispatch(args: argparse.Namespace) -> int:
                         ])
             else:
                 out_p.write_text(summary.model_dump_json(indent=2), encoding="utf-8")
-            print(f"Batch resolution completed: {summary.resolved_count}/{summary.total_queries} resolved ({summary.success_rate * 100:.1f}%) in {summary.execution_time_seconds}s. Output written to {output_file}")
+            print(f"Batch resolution completed: {summary.resolved_count}/{summary.total_queries} resolved ({summary.success_rate * 100:.1f}%), {summary.ambiguous_count} ambiguous, in {summary.execution_time_seconds}s. Output written to {output_file}")
             return 0
 
         print(summary.model_dump_json(indent=2))

@@ -1,7 +1,7 @@
 import asyncio
 import re
 import time
-from typing import List, Optional, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 from biocontext.adapters import (
     EnsemblAdapter,
@@ -39,6 +39,18 @@ logger = get_logger("resolver")
 HUMAN_TAXON = 9606
 MOUSE_TAXON = 10090
 
+SPECIES_NAMES = {HUMAN_TAXON: "Homo sapiens", MOUSE_TAXON: "Mus musculus"}
+
+# Words that qualify a name in a query, with the taxon they stand for
+QUALIFIERS = {
+    ("homo", "sapiens"): HUMAN_TAXON,
+    ("human",): HUMAN_TAXON,
+    ("mus", "musculus"): MOUSE_TAXON,
+    ("mouse",): MOUSE_TAXON,
+    ("gene",): None,
+    ("protein",): None,
+}
+
 # MatchReason rules that report an upstream outage instead of a match
 RULE_UPSTREAM_UNAVAILABLE = "upstream_unavailable"
 RULE_ENRICHMENT_INCOMPLETE = "enrichment_incomplete"
@@ -60,6 +72,36 @@ def chromosome_name(location: str) -> str:
         name = match.group(1).upper()
         return "MT" if name == "M" else name
     return "MT" if text.lower().startswith("mitochondri") else text.upper()
+
+
+def interpret_query(query: str) -> Optional[Tuple[str, Optional[int]]]:
+    """Split organism and entity-type words off either end of a query.
+
+    Returns the remaining text and the taxon named, e.g. ("p53", 10090) for "p53 mouse gene",
+    or None if the query should be looked up as it is.
+    """
+    words = query.split()
+    lowered = [w.lower() for w in words]
+    removed = set()
+    searching = True
+    while searching:
+        searching = False
+        for phrase in QUALIFIERS:
+            n = len(phrase)
+            for end in (slice(None, n), slice(-n, None)):
+                if tuple(lowered[end]) == phrase:
+                    del words[end], lowered[end]
+                    removed.add(phrase)
+                    searching = True
+
+    text = " ".join(words)
+    taxa = {QUALIFIERS[phrase] for phrase in removed} - {None}
+    if not removed or not text or len(taxa) > 1:
+        return None
+    # "protein C" and "protein 14" are names: the gene alias "C" or Entrez ID 14 would be a guess
+    if (len(text) == 1 and removed & {("gene",), ("protein",)}) or (text.isdigit() and ("protein",) in removed):
+        return None
+    return text, taxa.pop() if taxa else None
 
 
 def outage_reasons(result: ResolutionResult) -> List[MatchReason]:
@@ -235,6 +277,8 @@ class EntityResolver:
         reasons: List[MatchReason],
         context: Optional[ResolutionContext],
         outages: List[UpstreamError],
+        cache_key: str,
+        alternatives: List[GeneEntity],
     ) -> ResolutionResult:
         """Enrich a matched gene, score it, and cache the result if nothing was missing."""
         missing = await self._enrich_entity(gene)
@@ -257,17 +301,18 @@ class EntityResolver:
             match_status=match_status,
             confidence_score=final_confidence,
             resolved_entity=gene,
+            alternative_matches=alternatives,
             match_reasons=reasons
         )
         # A result produced while a source was down must not outlive the outage
         if not context and not outages and not missing:
-            self.cache.set("resolver", self._cache_key(query, taxon_id), result.model_dump())
+            self.cache.set("resolver", cache_key, result.model_dump())
         return result
 
     @staticmethod
     def _cache_key(query: str, taxon_id: int) -> str:
         # Bump the version when stored entities would be wrong or less complete than new ones
-        return f"res:v3:{query}:{taxon_id}"
+        return f"res:v4:{query}:{taxon_id}"
 
     async def _gene_from_protein(self, protein: ProteinEntity) -> GeneEntity:
         """Map a UniProt entry to its gene within the protein's own species."""
@@ -293,23 +338,45 @@ class EntityResolver:
     ) -> ResolutionResult:
         """Resolve a gene query to one canonical entity.
 
+        Organism words and the words "gene" and "protein" around the name are interpreted
+        ("p53 mouse"); an organism named in the query takes precedence over taxon_id.
+
+        If several genes share an alias, the others are listed in alternative_matches, and the
+        status is 'ambiguous' unless the evidence favours one of them.
+
         Sources that do not answer are listed in match_reasons with the rule
         'upstream_unavailable' or 'enrichment_incomplete'. An 'unresolved' result
         carrying such an entry means "could not check", not "does not exist".
         """
-        query_clean = query.strip()
+        raw_query = query.strip()
+        query_clean = raw_query
+        cache_key = self._cache_key(raw_query, taxon_id)
         reasons: List[MatchReason] = []
         outages: List[UpstreamError] = []
 
         # Top-level resolution cache (if no context clues supplied)
         if not context:
-            cached_res = self.cache.get("resolver", self._cache_key(query_clean, taxon_id))
+            cached_res = self.cache.get("resolver", cache_key)
             if cached_res:
                 return ResolutionResult(**cached_res)
 
-        async def complete(match_status: str, confidence: float, gene: GeneEntity) -> ResolutionResult:
+        interpreted = interpret_query(raw_query)
+        if interpreted:
+            query_clean, named_taxon = interpreted
+            details = f"Query '{raw_query}' was interpreted as '{query_clean}'"
+            if named_taxon:
+                details += f" in {SPECIES_NAMES[named_taxon]} (taxon {named_taxon})"
+                if named_taxon != taxon_id:
+                    details += f", which overrides the requested taxon {taxon_id}"
+                taxon_id = named_taxon
+            reasons.append(MatchReason(source="BioContext", rule="query_interpreted", confidence=1.0, details=details))
+
+        async def complete(
+            match_status: str, confidence: float, gene: GeneEntity, alternatives: Sequence[GeneEntity] = ()
+        ) -> ResolutionResult:
             return await self._complete(
-                query_clean, taxon_id, match_status, confidence, gene, reasons, context, outages
+                raw_query, taxon_id, match_status, confidence, gene, reasons, context, outages,
+                cache_key, list(alternatives)
             )
 
         # 1. Primary Authority for Human: HGNC
@@ -331,7 +398,24 @@ class EntityResolver:
                         details=f"Matched {rule} via HGNC REST API for symbol '{gene.symbol}'"
                     )
                 )
-                result = await complete("exact" if rule == "exact_symbol" else "alias", confidence, gene)
+                alternatives = hgnc_res.get("alternatives", [])
+                if alternatives:
+                    others = ", ".join(g.symbol for g in alternatives)
+                    if hgnc_res["shared_with"] > len(alternatives):
+                        others += ", ..."
+                    reasons.append(
+                        MatchReason(
+                            source="HGNC",
+                            rule="shared_alias",
+                            confidence=confidence,
+                            details=f"'{query_clean}' is also an alias or previous symbol of {hgnc_res['shared_with']} other gene(s): {others}"
+                        )
+                    )
+                status = "exact" if rule == "exact_symbol" else "alias"
+                if confidence < 0.60:
+                    status = "ambiguous"
+                    logger.warning("Ambiguous alias '%s' | best=%s others=%s", query_clean, gene.symbol, others)
+                result = await complete(status, confidence, gene, alternatives)
                 if result.confidence_score < 0.60:
                     result.match_status = "ambiguous"
                 return result
@@ -435,15 +519,18 @@ class EntityResolver:
                     MatchReason(
                         source="UniProt",
                         rule="accession_lookup",
-                        confidence=0.95,
+                        confidence=ScoringConfig.ACCESSION_LOOKUP_CONFIDENCE,
                         details=f"UniProt accession {protein.accession} maps to gene {gene.symbol}"
                     )
                 )
-                return await complete("exact", 0.95, gene)
+                return await complete("exact", ScoringConfig.ACCESSION_LOOKUP_CONFIDENCE, gene)
 
         # 7. Fuzzy Match Engine: Check for common typos (e.g. TP54 -> TP53, BRCA -> BRCA1).
         # Skipped during an outage: the exact match may exist in the source that did not answer.
-        if taxon_id == HUMAN_TAXON and len(query_clean) >= 3 and not query_clean.isdigit() and not outages:
+        # Skipped for multi-word text and bare qualifiers, where a near miss is a guess
+        # ("milk protein" is not MILR1, "gene" is not GEN1).
+        fuzzy_allowed = len(raw_query.split()) == 1 and (raw_query.lower(),) not in QUALIFIERS
+        if fuzzy_allowed and taxon_id == HUMAN_TAXON and len(query_clean) >= 3 and not query_clean.isdigit() and not outages:
             try:
                 fuzzy_matches = await self.hgnc.search_fuzzy(
                     query_clean, max_distance=ScoringConfig.FUZZY_MAX_DISTANCE
@@ -482,11 +569,12 @@ class EntityResolver:
         if outages:
             details += "; at least one source did not answer, so the entity may still exist"
         return ResolutionResult(
-            query=query_clean,
+            query=raw_query,
             match_status="unresolved",
             confidence_score=0.0,
             resolved_entity=None,
             match_reasons=[
+                *reasons,
                 MatchReason(source="BioContext", rule="no_match", confidence=0.0, details=details),
                 *(
                     MatchReason(source=e.source, rule=RULE_UPSTREAM_UNAVAILABLE, confidence=0.0, details=e.detail)
@@ -657,13 +745,15 @@ class EntityResolver:
         results = await asyncio.gather(*tasks)
 
         elapsed = time.perf_counter() - start_time
-        resolved = sum(1 for r in results if r.match_status != "unresolved" and r.resolved_entity is not None)
-        unresolved = len(results) - resolved
+        unresolved = sum(1 for r in results if r.match_status == "unresolved" or r.resolved_entity is None)
+        ambiguous = sum(1 for r in results if r.match_status == "ambiguous" and r.resolved_entity is not None)
+        resolved = len(results) - unresolved - ambiguous
         success_rate = round(resolved / len(results), 4) if results else 0.0
 
         return BatchResolutionSummary(
             total_queries=len(results),
             resolved_count=resolved,
+            ambiguous_count=ambiguous,
             unresolved_count=unresolved,
             success_rate=success_rate,
             execution_time_seconds=round(elapsed, 3),
@@ -725,7 +815,7 @@ class EntityResolver:
         resolved_sym = None
         if not clean_q.isdigit() and not clean_q.upper().startswith("PMC") and not clean_q.startswith("10."):
             res = await self.resolve(clean_q)
-            if res and res.resolved_entity:
+            if res and res.resolved_entity and res.match_status != "ambiguous":
                 resolved_sym = res.resolved_entity.symbol
 
         search_term = resolved_sym or clean_q

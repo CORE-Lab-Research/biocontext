@@ -99,6 +99,9 @@ class KnowledgeGraphBuilder:
             return self._finish(store, unresolved_node.id, layer_status, warnings, max_depth=0)
 
         gene = res.resolved_entity
+        if res.match_status == "ambiguous":
+            others = ", ".join(g.symbol for g in res.alternative_matches)
+            warnings.append(f"Seed query '{query}' is ambiguous; the graph is built for {gene.symbol}, but it may also mean: {others}.")
         gene_node_id = f"gene:{gene.symbol}"
         authority, authority_id = _gene_authority(gene)
         store.add_node(

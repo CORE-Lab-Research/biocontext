@@ -13,8 +13,8 @@ class ScoringConfig:
     EXACT_SYMBOL_CONFIDENCE: float = 1.0
     ACCESSION_LOOKUP_CONFIDENCE: float = 0.95
     ENTREZ_ID_CONFIDENCE: float = 1.0
-    PREV_SYMBOL_CONFIDENCE: float = 0.90
-    ALIAS_MATCH_CONFIDENCE: float = 0.85
+    ALIAS_MATCH_CONFIDENCE: float = 0.85  # aliases and previous symbols
+    AMBIGUOUS_ALIAS_CONFIDENCE: float = 0.50  # stays below 0.60 even with the chromosome bonus
     NCBI_SEARCH_CONFIDENCE: float = 0.90
     FUZZY_MATCH_CONFIDENCE: float = 0.75
     FUZZY_MAX_DISTANCE: int = 2

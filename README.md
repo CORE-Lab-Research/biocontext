@@ -30,7 +30,7 @@
 
 ## 🧬 What is BioContext?
 
-Biological nomenclature is notoriously messy: historical aliases, deprecated identifiers, non-standard spelling, and taxon confusions (e.g., `HER2` $\rightarrow$ `ERBB2`, `p53` $\rightarrow$ `TP53`, `p27` $\rightarrow$ `CDKN1B`, `Trp53` in mouse vs. `TP53` in human). When LLMs or naive API wrappers directly query downstream clinical/genomic endpoints, these ambiguities cause **zero-hit failures, mismatched literature, or clinical false positives**.
+Biological nomenclature is notoriously messy: historical aliases, deprecated identifiers, non-standard spelling, and taxon confusions (e.g., `HER2` $\rightarrow$ `ERBB2`, `p53` $\rightarrow$ `TP53`, `p27Kip1` $\rightarrow$ `CDKN1B`, `Trp53` in mouse vs. `TP53` in human). When LLMs or naive API wrappers directly query downstream clinical/genomic endpoints, these ambiguities cause **zero-hit failures, mismatched literature, or clinical false positives**.
 
 **BioContext** solves this fundamentally by providing a **Deterministic Entity Disambiguation and Contextual Intelligence Engine**. Instead of raw pass-through search, BioContext resolves messy user inputs into canonical reference standards with explicit confidence scores, persistent caching, and explainable audit trails before traversing downstream pathways and functional annotations.
 
@@ -105,7 +105,7 @@ BioContext includes an interactive CLI for testing, terminal research, and workf
 ```bash
 # 1. Resolve a gene symbol, historical alias, or database ID
 biocontext resolve TP53
-biocontext resolve HER2       # Resolves to ERBB2 (confidence 0.95)
+biocontext resolve HER2       # Resolves to ERBB2 (confidence 0.85)
 biocontext resolve 7157       # Entrez Gene ID
 biocontext resolve P04637     # UniProtKB primary accession
 

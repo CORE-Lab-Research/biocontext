@@ -2,11 +2,12 @@
 
 import re
 from typing import Any, Dict, List, Optional
+from urllib.parse import quote
 
 import os
 
 from biocontext.base import AsyncRateLimiter, BaseBioAdapter, SQLiteCache, UpstreamError
-from biocontext.config import ClientConfig, RateLimitConfig
+from biocontext.config import ClientConfig, RateLimitConfig, ScoringConfig
 from biocontext.logging import get_logger
 from biocontext.schemas import (
     DiseaseEntity,
@@ -30,6 +31,11 @@ from biocontext.schemas import (
 logger = get_logger("adapters")
 
 
+def _quote(text: str) -> str:
+    """Quote user text for a URL path. Slashes stay: HGNC answers 404 to %2F (alias Oct3/4)."""
+    return quote(text, safe="/:")
+
+
 
 class HGNCAdapter(BaseBioAdapter):
     """Adapter for HGNC (HUGO Gene Nomenclature Committee) REST API.
@@ -37,6 +43,9 @@ class HGNCAdapter(BaseBioAdapter):
     """
 
     BASE_URL = "https://rest.genenames.org"
+    MAX_ALTERNATIVES = 10
+    # HGNC answers these with a non-JSON error page, which would look like an outage
+    INVALID_CHARS = re.compile(r'[*?"\\]')
 
     def __init__(self, cache: Optional[SQLiteCache] = None, email: Optional[str] = None):
         super().__init__(name="HGNC", cache=cache)
@@ -83,67 +92,72 @@ class HGNCAdapter(BaseBioAdapter):
         return gene
 
     async def fetch_by_symbol(self, symbol: str) -> Optional[GeneEntity]:
-        return await self._fetch_gene(f"symbol:{symbol.upper()}", f"fetch/symbol/{symbol.upper()}")
+        return await self._fetch_gene(f"symbol:{symbol.upper()}", f"fetch/symbol/{_quote(symbol.upper())}")
 
     async def fetch_by_entrez_id(self, entrez_id: str) -> Optional[GeneEntity]:
         return await self._fetch_gene(f"entrez:{entrez_id}", f"fetch/entrez_id/{entrez_id}")
 
-    async def search_alias(self, alias: str) -> Optional[GeneEntity]:
-        cache_key = f"alias:{alias.upper()}"
+    async def search_alias(self, alias: str) -> Optional[Dict[str, Any]]:
+        """Find the genes that have alias as a previous or alias symbol.
+
+        Returns the genes with the best candidate first (at most MAX_ALTERNATIVES others), the
+        total number found, and whether the evidence singles out the first one.
+        """
+        # The case is part of the key because it affects the ranking
+        cache_key = f"alias:v2:{alias}"
         cached = self.cache.get("hgnc", cache_key)
         if cached:
-            return GeneEntity(**cached)
+            return {**cached, "genes": [GeneEntity(**g) for g in cached["genes"]]}
 
-        # 1. First check prev_symbol (exact historical symbols have higher clinical specificity)
-        docs = await self._fetch_docs(f"search/prev_symbol/{alias.upper()}")
-        if docs and docs[0].get("symbol"):
-            return await self.fetch_by_symbol(docs[0]["symbol"])
-
-        # 2. Check alias_symbol (use /fetch endpoint to get full metadata for accurate ranking)
-        docs = await self._fetch_docs(f"fetch/alias_symbol/{alias.upper()}")
-
-        if not docs:
-            return None
+        def name_mention(d: Dict[str, Any]) -> bool:
+            # e.g. the previous name of CDKN1A is "cyclin-dependent kinase inhibitor 1A (p21, Cip1)"
+            text = " ".join(d.get("prev_name", []) + d.get("alias_name", []) + [d.get("name", "")])
+            return re.search(rf"(?<![a-z0-9]){re.escape(alias)}(?![a-z0-9])", text, re.IGNORECASE) is not None
 
         # Prioritize:
-        # 1. Exact case match in alias_symbol (e.g. "p21" vs "P21")
-        # 2. Mention in prev_name / alias_name (e.g. CDKN1A previous name was "cyclin-dependent kinase inhibitor 1A (p21, Cip1)")
+        # 1. Mention in name / prev_name / alias_name
+        # 2. Exact case match in the matched field (e.g. "p21" vs "P21")
         # 3. Protein-coding genes over pseudogenes
         # 4. Authority cross-references and citation prominence
-        def alias_rank_key(d: Dict[str, Any]) -> tuple:
-            aliases = d.get("alias_symbol", [])
-            exact_case = 1 if alias in aliases else 0
-            
-            # Check prev_name / alias_name mention
-            text_context = " ".join(d.get("prev_name", []) + d.get("alias_name", []) + [d.get("name", "")]).lower()
-            name_mention = 1 if alias.lower() in text_context else 0
-
-            is_protein_coding = 1 if d.get("locus_group") == "protein-coding gene" or d.get("locus_type") == "gene with protein product" else 0
-            pubmed_count = len(d.get("pubmed_id", []))
+        def rank_key(d: Dict[str, Any], field: str) -> tuple:
+            is_protein_coding = d.get("locus_group") == "protein-coding gene" or d.get("locus_type") == "gene with protein product"
             has_omim = 1 if d.get("omim_id") else 0
             has_mane = 1 if d.get("mane_select") else 0
-            
-            return (name_mention, exact_case, is_protein_coding, has_omim + has_mane, pubmed_count)
+            return (
+                name_mention(d), alias in d.get(field, []), is_protein_coding,
+                has_omim + has_mane, len(d.get("pubmed_id", [])),
+            )
 
-        docs.sort(key=alias_rank_key, reverse=True)
+        # Former official symbols are more specific than aliases, so their genes come first
+        ranked: Dict[str, Dict[str, Any]] = {}
+        decisive = False
+        for field in ("prev_symbol", "alias_symbol"):
+            docs = [
+                d for d in await self._fetch_docs(f"fetch/{field}/{_quote(alias.upper())}")
+                if d.get("symbol") and alias.upper() in (s.upper() for s in d.get(field, []))
+            ]
+            docs.sort(key=lambda d: rank_key(d, field), reverse=True)
+            if docs and not ranked:
+                decisive = len(docs) == 1 or (name_mention(docs[0]) and not name_mention(docs[1]))
+            for d in docs:
+                ranked.setdefault(d["symbol"], d)
+        if not ranked:
+            return None
 
-        primary_symbol = docs[0].get("symbol")
-        if primary_symbol:
-            resolved_gene = await self.fetch_by_symbol(primary_symbol)
-            if resolved_gene:
-                self.cache.set("hgnc", cache_key, resolved_gene.model_dump())
-            return resolved_gene
-        return None
+        genes = [self._parse_doc(d) for d in ranked.values()][:self.MAX_ALTERNATIVES + 1]
+        found = {"total": len(ranked), "decisive": decisive}
+        self.cache.set("hgnc", cache_key, {**found, "genes": [g.model_dump() for g in genes]})
+        return {**found, "genes": genes}
 
     async def search_fuzzy(self, query: str, max_distance: int = 2) -> List[GeneEntity]:
         """Search HGNC for approximate matches using prefix/wildcard search and Levenshtein distance."""
         query_upper = query.upper().strip()
-        if len(query_upper) < 3:
+        if len(query_upper) < 3 or self.INVALID_CHARS.search(query_upper):
             return []
 
         # Prefix wildcard search on HGNC (e.g. TP5* or BRC*)
         prefix = query_upper[:max(3, len(query_upper) - 1)]
-        docs = await self._fetch_docs(f"search/symbol/{prefix}*")
+        docs = await self._fetch_docs(f"search/symbol/{_quote(prefix)}*")
         candidates: List[str] = [d["symbol"] for d in docs if d.get("symbol")]
 
         # Levenshtein distance calculation
@@ -180,15 +194,24 @@ class HGNCAdapter(BaseBioAdapter):
 
 
     async def resolve_gene(self, query: str, taxon_id: int = 9606) -> Optional[Dict[str, Any]]:
-        if taxon_id != 9606:
+        if taxon_id != 9606 or self.INVALID_CHARS.search(query):
             return None
         gene = await self.fetch_by_symbol(query)
         if gene:
-            return {"entity": gene, "rule": "exact_symbol", "confidence": 1.0}
-        alias_gene = await self.search_alias(query)
-        if alias_gene:
-            return {"entity": alias_gene, "rule": "alias_match", "confidence": 0.85}
-        return None
+            return {"entity": gene, "rule": "exact_symbol", "confidence": ScoringConfig.EXACT_SYMBOL_CONFIDENCE}
+        found = await self.search_alias(query)
+        if not found:
+            return None
+        gene, *alternatives = found["genes"]
+        return {
+            "entity": gene,
+            "rule": "alias_match",
+            "confidence": (
+                ScoringConfig.ALIAS_MATCH_CONFIDENCE if found["decisive"] else ScoringConfig.AMBIGUOUS_ALIAS_CONFIDENCE
+            ),
+            "alternatives": alternatives,
+            "shared_with": found["total"] - 1,
+        }
 
 
 class UniProtAdapter(BaseBioAdapter):
@@ -207,7 +230,7 @@ class UniProtAdapter(BaseBioAdapter):
         if cached:
             return ProteinEntity(**cached)
 
-        url = f"{self.BASE_URL}/{accession.upper()}.json"
+        url = f"{self.BASE_URL}/{_quote(accession.upper())}.json"
         data = await self._request_json(url, timeout=RateLimitConfig.UNIPROT_TIMEOUT_SEC)
         if not data:
             return None
@@ -353,13 +376,13 @@ class NCBIAdapter(BaseBioAdapter):
         if query.isdigit():
             gene = await self.fetch_by_id(query)
             if gene:
-                return {"entity": gene, "rule": "ncbi_id_lookup", "confidence": 1.0}
+                return {"entity": gene, "rule": "ncbi_id_lookup", "confidence": ScoringConfig.ENTREZ_ID_CONFIDENCE}
 
         # Otherwise search by gene symbol & taxid
-        cache_key = f"search:v2:{query.upper()}:{taxon_id}"
+        cache_key = f"search:v3:{query.upper()}:{taxon_id}"
         cached = self.cache.get("ncbi", cache_key)
         if cached:
-            return {"entity": GeneEntity(**cached), "rule": "ncbi_search", "confidence": 0.9}
+            return {"entity": GeneEntity(**cached), "rule": "ncbi_search", "confidence": ScoringConfig.NCBI_SEARCH_CONFIDENCE}
 
         term = f"({query}[Gene Name]) AND {taxon_id}[Taxonomy ID]"
         params = self._params({"db": "gene", "term": term, "retmax": 1})
@@ -369,9 +392,13 @@ class NCBIAdapter(BaseBioAdapter):
             return None
 
         gene = await self.fetch_by_id(id_list[0])
+        if gene and len(query.split()) > 1:
+            # Entrez parses operators in free text ("TP53 OR BRCA1" finds EGFR)
+            if query.upper() not in (n.upper() for n in (gene.symbol, *gene.synonyms)):
+                return None
         if gene:
             self.cache.set("ncbi", cache_key, gene.model_dump())
-            return {"entity": gene, "rule": "ncbi_search", "confidence": 0.9}
+            return {"entity": gene, "rule": "ncbi_search", "confidence": ScoringConfig.NCBI_SEARCH_CONFIDENCE}
         return None
 
 
@@ -501,7 +528,7 @@ class EnsemblAdapter(BaseBioAdapter):
         if cached:
             return GeneEntity(**cached)
 
-        endpoint = f"/lookup/id/{ensembl_id.upper()}"
+        endpoint = f"/lookup/id/{_quote(ensembl_id.upper())}"
         params = {"expand": "1" if expand else "0"}
         try:
             data = await self._get_json(endpoint, params=params)
@@ -542,7 +569,7 @@ class EnsemblAdapter(BaseBioAdapter):
         if cached:
             return GeneEntity(**cached)
 
-        endpoint = f"/lookup/symbol/{species_slug}/{symbol.upper()}"
+        endpoint = f"/lookup/symbol/{_quote(species_slug)}/{_quote(symbol.upper())}"
         params = {"expand": "1" if expand else "0"}
         data = await self._get_json(endpoint, params=params)
         if not data:
@@ -690,7 +717,7 @@ class MGIAdapter(BaseBioAdapter):
         if cached:
             return GeneEntity(**cached)
 
-        url = f"{self.ALLIANCE_API_URL}/{clean_id}"
+        url = f"{self.ALLIANCE_API_URL}/{_quote(clean_id)}"
         data = await self._request_json(url, timeout=RateLimitConfig.MGI_TIMEOUT_SEC)
         if not data:
             return None

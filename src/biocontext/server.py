@@ -37,13 +37,15 @@ async def resolve_gene(
     """Resolve an ambiguous gene symbol, alias, or accession to an authoritative entity.
 
     Args:
-        query: Gene symbol (e.g. TP53), alias (e.g. HER2, p53), or accession.
-        taxon_id: NCBI Taxonomy ID (default: 9606 for human).
+        query: Gene symbol (e.g. TP53), alias (e.g. HER2, p53), or accession. May name the organism (e.g. 'p53 mouse').
+        taxon_id: NCBI Taxonomy ID (default: 9606 for human). An organism named in the query takes precedence.
         chromosome: Optional chromosome hint for disambiguation (e.g. '17' or 'chr17').
         locus_type: Optional biotype hint (e.g. 'protein-coding', 'pseudogene').
 
     Returns:
         JSON string containing the resolved canonical gene entity, cross-references, and match audit trail.
+        If match_status is 'ambiguous', several genes share the alias: resolved_entity is only the best guess and
+        alternative_matches lists the others, so ask which gene is meant instead of assuming.
     """
     from biocontext.schemas import ResolutionContext
     context = None

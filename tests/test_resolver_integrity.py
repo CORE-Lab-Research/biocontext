@@ -13,7 +13,7 @@ import pytest
 
 from biocontext.base import SQLiteCache
 from biocontext.graph.builder import KnowledgeGraphBuilder
-from biocontext.resolver import EntityResolver, chromosome_name
+from biocontext.resolver import EntityResolver, chromosome_name, interpret_query
 from biocontext.schemas import ResolutionContext
 
 HGNC_GENES = {
@@ -24,6 +24,39 @@ HGNC_GENES = {
               "ensembl_gene_id": "ENSG00000012048", "uniprot_ids": ["P38398"], "alias_symbol": ["RNF53"],
               "location": "17q21.31", "locus_type": "gene with protein product"},
 }
+
+
+def _doc(symbol, name, hgnc_id, **fields):
+    return {"symbol": symbol, "name": name, "hgnc_id": hgnc_id, "ensembl_gene_id": f"ENSG_{symbol}",
+            "uniprot_ids": [f"UP_{symbol}"], "locus_type": "gene with protein product", **fields}
+
+
+HGNC_GENES.update({d["symbol"]: d for d in (
+    # Six genes share the alias CAP; only CAP1 is also named so
+    _doc("HACD1", "3-hydroxyacyl-CoA dehydratase 1", "HGNC:9639", alias_symbol=["CAP"], prev_symbol=["PTPLA"],
+         alias_name=["cementum attachment protein"]),
+    _doc("CAP1", "cyclase associated actin cytoskeleton regulatory protein 1", "HGNC:20040", alias_symbol=["CAP"],
+         prev_name=["CAP, adenylate cyclase-associated protein 1 (yeast)"]),
+    _doc("SERPINB6", "serpin family B member 6", "HGNC:8950", alias_symbol=["PTI", "CAP"]),
+    _doc("LNPEP", "leucyl and cystinyl aminopeptidase", "HGNC:6656", alias_symbol=["CAP", "PLAP"]),
+    _doc("BRD4", "bromodomain containing 4", "HGNC:13575", alias_symbol=["HUNKI", "MCAP", "CAP"]),
+    _doc("SORBS1", "sorbin and SH3 domain containing 1", "HGNC:14565", alias_symbol=["FLJ12406", "CAP"]),
+    # No name mentions PSA
+    _doc("KLK3", "kallikrein related peptidase 3", "HGNC:6364", alias_symbol=["PSA"], omim_id=["176820"],
+         pubmed_id=[1, 2, 3, 4], prev_name=["kallikrein 3, (prostate specific antigen)"]),
+    _doc("NPEPPS", "aminopeptidase puromycin sensitive", "HGNC:7900", alias_symbol=["PSA", "MP100"]),
+    _doc("PSAT1", "phosphoserine aminotransferase 1", "HGNC:19129", alias_symbol=["PSA", "PSAT"]),
+    # Former symbol of one gene, alias of another
+    _doc("WNT1", "Wnt family member 1", "HGNC:12774", prev_symbol=["INT1"]),
+    _doc("INTS1", "integrator complex subunit 1", "HGNC:24555", alias_symbol=["KIAA1440", "INT1"]),
+    # Former symbol of three genes
+    _doc("AMY1A", "amylase alpha 1A", "HGNC:474", prev_symbol=["AMY1"]),
+    _doc("AMY1B", "amylase alpha 1B", "HGNC:475", prev_symbol=["AMY1"]),
+    _doc("AMY1C", "amylase alpha 1C", "HGNC:476", prev_symbol=["AMY1"]),
+    # What the free-text search returns for unrelated multi-word text
+    _doc("HCVS", "human coronavirus sensitivity", "HGNC:4850", locus_type="phenotype only"),
+    _doc("POU5F1", "POU class 5 homeobox 1", "HGNC:9221", alias_symbol=["OCT3", "Oct4", "Oct3/4"]),
+)})
 MOUSE_BRCA1 = {"name": "Brca1", "description": "breast cancer 1, early onset",
                "organism": {"scientificname": "Mus musculus", "commonname": "house mouse", "taxid": 10090}}
 
@@ -52,7 +85,12 @@ class FakeUpstream:
             if (action, field) == ("fetch", "symbol"):
                 docs = [HGNC_GENES[value]] if value in HGNC_GENES else []
             elif (action, field) == ("fetch", "entrez_id"):
-                docs = [g for g in HGNC_GENES.values() if g["entrez_id"] == value]
+                docs = [g for g in HGNC_GENES.values() if g.get("entrez_id") == value]
+            elif action == "fetch":  # exact and case-insensitive, returns full records
+                docs = [g for g in HGNC_GENES.values() if value.upper() in (s.upper() for s in g.get(field, []))]
+            elif (action, field) == ("search", "prev_symbol"):  # words after the first match any field
+                docs = [{"symbol": "HCVS", "hgnc_id": "HGNC:4850", "score": 124.2}] if " " in value else [
+                    {"symbol": s} for s, g in HGNC_GENES.items() if value in g.get("prev_symbol", [])]
             elif (action, field) == ("search", "symbol"):
                 docs = [{"symbol": s} for s in HGNC_GENES if s.startswith(value.rstrip("*"))]
             return 200, {"response": {"docs": docs}}
@@ -67,10 +105,16 @@ class FakeUpstream:
             return 200, [{"primary_id": "MGI:104537"}]
         if host == "eutils.ncbi.nlm.nih.gov":
             if path.endswith("esearch.fcgi"):
+                if " OR " in params["term"]:  # Entrez parses operators in the query text
+                    return 200, {"esearchresult": {"idlist": ["1956"]}}
                 hit = "Brca1[Gene Name]" in params["term"] and "10090" in params["term"]
                 return 200, {"esearchresult": {"idlist": ["12189"] if hit else []}}
             if params["id"] == "12189":
                 return 200, {"result": {"uids": ["12189"], "12189": MOUSE_BRCA1}}
+            if params["id"] == "1956":
+                return 200, {"result": {"uids": ["1956"], "1956": {
+                    "name": "EGFR", "description": "epidermal growth factor receptor", "otheraliases": "ERBB, HER1",
+                    "organism": {"scientificname": "Homo sapiens", "taxid": 9606}}}}
             return 200, {"result": {"uids": []}}
         if host == "www.alliancegenome.org" and path.endswith("/MGI:104537"):
             # Real records list accessions alphabetically, unreviewed entries first
@@ -285,6 +329,156 @@ async def test_chromosome_hint_compares_whole_chromosomes(resolver, hint, matche
 ])
 def test_chromosome_name(location, expected):
     assert chromosome_name(location) == expected
+
+
+def _reason(result, rule):
+    return next(r.details for r in result.match_reasons if r.rule == rule)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("query,taxon_id,symbol,found_taxon,status", [
+    ("p53 human", 9606, "TP53", 9606, "alias"),
+    ("p53 protein", 9606, "TP53", 9606, "alias"),
+    ("TP53 human", 9606, "TP53", 9606, "exact"),
+    ("BRCA1 gene", 9606, "BRCA1", 9606, "exact"),
+    ("Homo sapiens BRCA1 protein", 9606, "BRCA1", 9606, "exact"),
+    ("Brca1 mouse", 9606, "Brca1", 10090, "ncbi_matched"),
+    ("mus musculus Brca1 gene", 9606, "Brca1", 10090, "ncbi_matched"),
+    ("BRCA1 human", 10090, "BRCA1", 9606, "exact"),
+    ("gene 7157", 9606, "TP53", 9606, "exact"),
+])
+async def test_qualifier_words_are_interpreted(resolver, query, taxon_id, symbol, found_taxon, status):
+    result = await resolver.resolve(query, taxon_id=taxon_id)
+    gene = result.resolved_entity
+    assert (gene.symbol, gene.taxon_id, result.match_status) == (symbol, found_taxon, status)
+    assert result.query == query
+    details = _reason(result, "query_interpreted")
+    assert query in details
+    assert ("overrides" in details) is (taxon_id != found_taxon)
+    assert "taxon_mismatch" not in _rules(result)
+
+
+@pytest.mark.parametrize("query", [
+    "TP53", "insulin receptor", "tumor necrosis factor", "breast cancer", "mouse", "human gene", "homo sapiens",
+    "p53 human mouse", "protein C", "protein 14", "",
+])
+def test_other_words_are_not_stripped(query):
+    assert interpret_query(query) is None
+
+
+def test_interpretation_keeps_the_rest_of_the_name():
+    assert interpret_query("human insulin receptor") == ("insulin receptor", 9606)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("query", [
+    "breast cancer", "EGFR lung cancer", "hello world", "HER2 receptor", "insulin receptor", "TP53 OR BRCA1",
+    "human gene", "TP54 x", "TP54 protein", "what is TP53?",
+])
+async def test_text_without_exact_match_is_unresolved(resolver, query):
+    result = await resolver.resolve(query)
+    assert (result.match_status, result.resolved_entity, result.confidence_score) == ("unresolved", None, 0.0)
+    assert result.query == query
+    assert "upstream_unavailable" not in _rules(result)
+
+
+@pytest.mark.asyncio
+async def test_records_that_do_not_contain_the_alias_are_rejected(resolver, monkeypatch):
+    async def loose_search(path):
+        return [] if "/symbol/" in path else [HGNC_GENES["HCVS"], HGNC_GENES["KLK3"]]
+
+    monkeypatch.setattr(resolver.hgnc, "_fetch_docs", loose_search)
+    assert await resolver.hgnc.search_alias("AAA") is None
+    assert [g.symbol for g in (await resolver.hgnc.search_alias("psa"))["genes"]] == ["KLK3"]
+
+
+@pytest.mark.asyncio
+async def test_query_text_is_quoted_in_paths(resolver, upstream):
+    assert (await resolver.resolve("oct3/4")).resolved_entity.symbol == "POU5F1"
+    await resolver.resolve("A#B C%2FD")
+    assert "https://rest.genenames.org/fetch/symbol/A%23B%20C%252FD" in upstream.calls
+
+
+@pytest.mark.asyncio
+async def test_shared_alias_with_decisive_name_lists_the_other_genes(resolver):
+    result = await resolver.resolve("CAP")
+    assert (result.resolved_entity.symbol, result.match_status, result.confidence_score) == ("CAP1", "alias", 0.85)
+    others = {g.symbol for g in result.alternative_matches}
+    assert others == {"HACD1", "SERPINB6", "LNPEP", "BRD4", "SORBS1"}
+    assert all(symbol in _reason(result, "shared_alias") for symbol in others)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("query,best,others", [
+    ("PSA", "KLK3", {"NPEPPS", "PSAT1"}),
+    ("PSA human", "KLK3", {"NPEPPS", "PSAT1"}),
+    ("AMY1", "AMY1A", {"AMY1B", "AMY1C"}),  # shared previous symbol
+])
+async def test_shared_alias_without_decisive_signal_is_ambiguous(resolver, upstream, query, best, others):
+    result = await resolver.resolve(query)
+    assert (result.resolved_entity.symbol, result.match_status) == (best, "ambiguous")
+    assert result.confidence_score < 0.60
+    assert {g.symbol for g in result.alternative_matches} == others
+    assert "shared_alias" in _rules(result)
+
+    upstream.calls.clear()
+    assert await resolver.resolve(query) == result  # the cache keeps the alternatives
+    assert upstream.calls == []
+
+
+@pytest.mark.asyncio
+async def test_previous_symbol_outranks_alias_of_another_gene(resolver):
+    result = await resolver.resolve("INT1")
+    assert (result.resolved_entity.symbol, result.match_status, result.confidence_score) == ("WNT1", "alias", 0.85)
+    assert [g.symbol for g in result.alternative_matches] == ["INTS1"]
+
+
+@pytest.mark.asyncio
+async def test_alternatives_are_bounded(resolver, monkeypatch):
+    many = {f"GENE{i}": _doc(f"GENE{i}", "x", f"HGNC:{i}", alias_symbol=["MANY"]) for i in range(15)}
+    monkeypatch.setitem(globals(), "HGNC_GENES", many)
+    result = await resolver.resolve("MANY")
+    assert len(result.alternative_matches) == 10
+    assert "14 other gene(s)" in _reason(result, "shared_alias")
+
+
+@pytest.mark.asyncio
+async def test_results_cached_by_older_versions_are_ignored(resolver):
+    wrong = (await resolver.resolve("BRCA1")).model_dump()
+    resolver.cache.set("resolver", "res:v3:p53:9606", wrong)
+    resolver.cache.set("hgnc", "alias:P53", wrong["resolved_entity"])
+    assert (await resolver.resolve("p53")).resolved_entity.symbol == "TP53"
+
+
+@pytest.mark.asyncio
+async def test_outage_is_reported_for_interpreted_query(resolver, upstream):
+    upstream.down = {"rest.genenames.org"}
+    result = await resolver.resolve("p53 human")
+    assert result.match_status == "unresolved"
+    assert {"query_interpreted", "upstream_unavailable"} <= set(_rules(result))
+    upstream.down = set()
+    assert (await resolver.resolve("p53 human")).resolved_entity.symbol == "TP53"
+
+
+@pytest.mark.asyncio
+async def test_consumers_do_not_treat_ambiguous_as_resolved(resolver, monkeypatch):
+    summary = await resolver.resolve_batch(["TP53", "PSA", "hello world"])
+    assert (summary.resolved_count, summary.ambiguous_count, summary.unresolved_count) == (1, 1, 1)
+    assert summary.success_rate == 0.3333
+
+    sub = await KnowledgeGraphBuilder(resolver).build_gene_subgraph("PSA", include_literature=False)
+    assert sub.root_node_id == "gene:KLK3"
+    assert any("ambiguous" in w and "NPEPPS" in w for w in sub.warnings)
+
+    searched = []
+
+    async def search_publications(query, limit):
+        searched.append(query)
+
+    monkeypatch.setattr(resolver.literature, "search_publications", search_publications)
+    await resolver.get_supporting_publications("PSA")
+    await resolver.get_supporting_publications("p53")
+    assert searched == ["PSA", "TP53"]
 
 
 def test_versions_come_from_package_metadata():
