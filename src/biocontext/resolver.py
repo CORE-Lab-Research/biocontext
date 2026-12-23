@@ -1,7 +1,7 @@
 import asyncio
 import re
 import time
-from typing import List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from biocontext.adapters import (
     EnsemblAdapter,
@@ -18,6 +18,7 @@ from biocontext.adapters import (
 from biocontext.base import SQLiteCache, UpstreamError
 from biocontext.config import ScoringConfig
 from biocontext.logging import get_logger
+from biocontext.provenance import SourceProvenance, merge_provenance
 from biocontext.schemas import (
     BatchResolutionSummary,
     DiseaseEntity,
@@ -188,6 +189,11 @@ class EntityResolver:
 
         return round(confidence, 2)
 
+    @staticmethod
+    def _add_protein_source(gene: GeneEntity, found: Dict[str, Any]) -> None:
+        """Credit UniProt for an accession taken from UniProtAdapter.resolve_gene."""
+        gene.provenance = merge_provenance(gene.provenance, ProteinEntity(**found["protein"]).provenance)
+
     async def _enrich_entity(self, gene: GeneEntity) -> List[UpstreamError]:
         """Fill in missing cross-database IDs, transcripts and coordinates in place.
 
@@ -207,6 +213,7 @@ class EntityResolver:
                         gene.ensembl_gene_id = gene.ensembl_gene_id or match.ensembl_gene_id
                         gene.name = gene.name or match.name
                         gene.synonyms = list(dict.fromkeys(gene.synonyms + match.synonyms))
+                        gene.provenance = merge_provenance(gene.provenance, match.provenance)
                 except UpstreamError as e:
                     outages.append(e)
 
@@ -216,6 +223,7 @@ class EntityResolver:
                     # The UniProt gene field also matches synonyms: accept only the same symbol
                     if found and (found["protein"].get("gene_symbol") or "").upper() == gene.symbol.upper():
                         gene.uniprot_ids.append(found["accession"])
+                        self._add_protein_source(gene, found)
                 except UpstreamError as e:
                     outages.append(e)
 
@@ -226,6 +234,7 @@ class EntityResolver:
                         gene.transcripts = gene.transcripts or model.transcripts
                         if not gene.location or not gene.location.start:
                             gene.location = model.location
+                        gene.provenance = merge_provenance(gene.provenance, model.provenance)
                         if not gene.transcripts:
                             # Every Ensembl gene has a transcript; none means the compact fallback was used
                             outages.append(UpstreamError(self.ensembl.name, "transcripts could not be retrieved"))
@@ -240,6 +249,7 @@ class EntityResolver:
                         gene.ensembl_gene_id = model.ensembl_gene_id
                         gene.transcripts = gene.transcripts or model.transcripts
                         gene.location = gene.location or model.location
+                        gene.provenance = merge_provenance(gene.provenance, model.provenance)
                 if not gene.mgi_id and gene.ensembl_gene_id:
                     gene.mgi_id = await self.ensembl.fetch_mgi_id(gene.ensembl_gene_id)
             except UpstreamError as e:
@@ -251,6 +261,7 @@ class EntityResolver:
                     gene.name = gene.name or record.name
                     gene.synonyms = list(dict.fromkeys(gene.synonyms + record.synonyms))
                     gene.uniprot_ids = list(dict.fromkeys(gene.uniprot_ids + record.uniprot_ids))
+                    gene.provenance = merge_provenance(gene.provenance, record.provenance)
             except UpstreamError as e:
                 outages.append(e)
             try:
@@ -262,6 +273,7 @@ class EntityResolver:
                     same_symbol = (found["protein"].get("gene_symbol") or "").upper() == gene.symbol.upper()
                     if accession in gene.uniprot_ids or same_symbol:
                         gene.uniprot_ids = list(dict.fromkeys([accession, *gene.uniprot_ids]))
+                        self._add_protein_source(gene, found)
             except UpstreamError as e:
                 outages.append(e)
 
@@ -312,7 +324,7 @@ class EntityResolver:
     @staticmethod
     def _cache_key(query: str, taxon_id: int) -> str:
         # Bump the version when stored entities would be wrong or less complete than new ones
-        return f"res:v4:{query}:{taxon_id}"
+        return f"res:v5:{query}:{taxon_id}"
 
     async def _gene_from_protein(self, protein: ProteinEntity) -> GeneEntity:
         """Map a UniProt entry to its gene within the protein's own species."""
@@ -331,6 +343,7 @@ class EntityResolver:
             gene = GeneEntity(symbol=symbol, taxon_id=protein.taxon_id, species=protein.species)
         if protein.accession not in gene.uniprot_ids:
             gene.uniprot_ids.append(protein.accession)
+        gene.provenance = merge_provenance(gene.provenance, protein.provenance)
         return gene
 
     async def resolve(
@@ -502,6 +515,7 @@ class EntityResolver:
                     hgnc_gene = None
                 if hgnc_gene and hgnc_gene.ncbi_gene_id in (None, ncbi_gene.ncbi_gene_id):
                     hgnc_gene.ncbi_gene_id = ncbi_gene.ncbi_gene_id
+                    hgnc_gene.provenance = merge_provenance(hgnc_gene.provenance, ncbi_gene.provenance)
                     ncbi_gene = hgnc_gene
 
             return await complete("exact" if query_clean.isdigit() else "ncbi_matched", confidence, ncbi_gene)
@@ -583,8 +597,8 @@ class EntityResolver:
             ]
         )
 
-    async def _protein_target(self, query: str, taxon_id: int) -> Optional[Tuple[str, int, str]]:
-        """Map a gene query or UniProt accession to (accession, taxon ID, species name).
+    async def _protein_target(self, query: str, taxon_id: int) -> Optional[Tuple[str, int, str, List[SourceProvenance]]]:
+        """Map a gene query or UniProt accession to (accession, taxon ID, species name, provenance).
 
         The taxon and species are those of the entity found, which can differ from taxon_id
         when the query is a species-specific identifier.
@@ -594,13 +608,13 @@ class EntityResolver:
         if UNIPROT_ACCESSION.fullmatch(query):
             protein = await self.uniprot.fetch_by_accession(query)
             if protein:
-                return protein.accession, protein.taxon_id, protein.species
+                return protein.accession, protein.taxon_id, protein.species, protein.provenance
 
         res = await self.resolve(query, taxon_id=taxon_id)
         raise_if_unavailable(res)
         gene = res.resolved_entity
         if gene and gene.uniprot_ids:
-            return gene.uniprot_ids[0], gene.taxon_id, gene.species
+            return gene.uniprot_ids[0], gene.taxon_id, gene.species, gene.provenance
         for reason in outage_reasons(res):
             if reason.source in (self.hgnc.name, self.mgi.name, self.uniprot.name):
                 raise UpstreamError(reason.source, reason.details or "no details")
@@ -622,20 +636,21 @@ class EntityResolver:
         if not target:
             logger.warning("Could not map gene query '%s' to a UniProt accession for GO annotations", clean_q)
             return None
-        uniprot_acc, taxon_id, _ = target
+        uniprot_acc, taxon_id, _, sources = target
 
         # Fetch annotations from QuickGO
         aspects_to_fetch = [target_aspect] if target_aspect else ["molecular_function", "biological_process", "cellular_component"]
         all_annots: List[GOAnnotation] = []
 
         for asp in aspects_to_fetch:
-            annots = await self.go.fetch_annotations(
+            annots, origin = await self.go.fetch_annotations_with_provenance(
                 gene_product_id=uniprot_acc,
                 taxon_id=taxon_id,
                 aspect=asp,
                 limit=max_terms_per_aspect
             )
             all_annots.extend(annots)
+            sources = merge_provenance(sources, origin)
 
         # Categorize by aspect
         mf_list: List[GOAnnotation] = []
@@ -658,7 +673,8 @@ class EntityResolver:
             molecular_functions=mf_list[:max_terms_per_aspect],
             biological_processes=bp_list[:max_terms_per_aspect],
             cellular_components=cc_list[:max_terms_per_aspect],
-            total_annotations=len(mf_list) + len(bp_list) + len(cc_list)
+            total_annotations=len(mf_list) + len(bp_list) + len(cc_list),
+            provenance=sources
         )
 
     async def get_pathways(
@@ -678,10 +694,10 @@ class EntityResolver:
         if not target:
             logger.warning("Could not map gene query '%s' to a UniProt accession for pathway mapping", clean_q)
             return None
-        uniprot_acc, taxon_id, own_species = target
+        uniprot_acc, taxon_id, own_species, sources = target
 
         # Fetch pathways from Reactome
-        pathways = await self.reactome.fetch_pathways_by_uniprot(
+        pathways, origin = await self.reactome.fetch_pathways_with_provenance(
             uniprot_accession=uniprot_acc,
             species=species or own_species.split(" (")[0],
             limit=limit
@@ -693,7 +709,8 @@ class EntityResolver:
             uniprot_accession=uniprot_acc,
             source="Reactome",
             pathways=pathways,
-            total_pathways=len(pathways)
+            total_pathways=len(pathways),
+            provenance=merge_provenance(sources, origin)
         )
 
     async def resolve_batch(
@@ -781,6 +798,7 @@ class EntityResolver:
 
         ensembl_id = None
         symbol = None
+        sources: List[SourceProvenance] = []
 
         if clean_q.upper().startswith("ENSG"):
             ensembl_id = clean_q.upper()
@@ -791,6 +809,7 @@ class EntityResolver:
             if res.resolved_entity:
                 ensembl_id = res.resolved_entity.ensembl_gene_id
                 symbol = res.resolved_entity.symbol
+                sources = res.resolved_entity.provenance
                 if not ensembl_id:
                     for reason in outage_reasons(res):
                         raise UpstreamError(reason.source, reason.details or "no details")
@@ -799,11 +818,13 @@ class EntityResolver:
             logger.warning("Could not map gene query '%s' to an Ensembl Gene ID for Open Targets", clean_q)
             return None
 
-        return await self.opentargets.fetch_target_diseases(
+        associations = await self.opentargets.fetch_target_diseases(
             ensembl_gene_id=ensembl_id,
             symbol=symbol,
             limit=limit
         )
+        associations.provenance = merge_provenance(sources, associations.provenance)
+        return associations
 
     async def get_supporting_publications(self, query: str, limit: int = 5) -> LiteratureContext:
         """Fetch authoritative supporting scientific publications for a gene, disease, or biomedical query."""
@@ -813,13 +834,17 @@ class EntityResolver:
 
         # If query is a gene, try resolving to approved symbol to enrich query
         resolved_sym = None
+        sources: List[SourceProvenance] = []
         if not clean_q.isdigit() and not clean_q.upper().startswith("PMC") and not clean_q.startswith("10."):
             res = await self.resolve(clean_q)
             if res and res.resolved_entity and res.match_status != "ambiguous":
                 resolved_sym = res.resolved_entity.symbol
+                sources = res.resolved_entity.provenance
 
         search_term = resolved_sym or clean_q
-        return await self.literature.search_publications(query=search_term, limit=limit)
+        literature = await self.literature.search_publications(query=search_term, limit=limit)
+        literature.provenance = merge_provenance(sources, literature.provenance)
+        return literature
 
     async def get_publication_details(self, identifier: str) -> Optional[PublicationEntity]:
         """Fetch detailed publication metadata by PMID, PMCID, or DOI."""

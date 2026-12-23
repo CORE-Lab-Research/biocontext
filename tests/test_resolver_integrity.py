@@ -11,10 +11,10 @@ import json
 import httpx
 import pytest
 
-from biocontext.base import SQLiteCache
+from biocontext.base import SourceResponse, SQLiteCache
 from biocontext.graph.builder import KnowledgeGraphBuilder
 from biocontext.resolver import EntityResolver, chromosome_name, interpret_query
-from biocontext.schemas import ResolutionContext
+from biocontext.schemas import LiteratureContext, ResolutionContext
 
 HGNC_GENES = {
     "TP53": {"symbol": "TP53", "name": "tumor protein p53", "hgnc_id": "HGNC:11998", "entrez_id": "7157",
@@ -385,7 +385,8 @@ async def test_text_without_exact_match_is_unresolved(resolver, query):
 @pytest.mark.asyncio
 async def test_records_that_do_not_contain_the_alias_are_rejected(resolver, monkeypatch):
     async def loose_search(path):
-        return [] if "/symbol/" in path else [HGNC_GENES["HCVS"], HGNC_GENES["KLK3"]]
+        docs = [] if "/symbol/" in path else [HGNC_GENES["HCVS"], HGNC_GENES["KLK3"]]
+        return docs, SourceResponse(data=None, retrieved_at="2026-01-01T00:00:00Z")
 
     monkeypatch.setattr(resolver.hgnc, "_fetch_docs", loose_search)
     assert await resolver.hgnc.search_alias("AAA") is None
@@ -474,6 +475,7 @@ async def test_consumers_do_not_treat_ambiguous_as_resolved(resolver, monkeypatc
 
     async def search_publications(query, limit):
         searched.append(query)
+        return LiteratureContext(query=query)
 
     monkeypatch.setattr(resolver.literature, "search_publications", search_publications)
     await resolver.get_supporting_publications("PSA")

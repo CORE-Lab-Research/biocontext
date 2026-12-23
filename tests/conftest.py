@@ -11,7 +11,7 @@ on its own:
 
 import pytest
 
-OFFLINE_MODULES = {"test_cache", "test_offline_robustness", "test_resolver_integrity"}
+OFFLINE_MODULES = {"test_cache", "test_offline_robustness", "test_provenance", "test_resolver_integrity"}
 
 
 def pytest_collection_modifyitems(config, items):

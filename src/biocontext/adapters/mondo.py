@@ -13,7 +13,10 @@ class MondoAdapter(BaseBioAdapter):
     synonyms, and cross-references (OMIM, Orphanet, DOID, UMLS).
     """
 
+    CACHE_NAMESPACE = "mondo"
+    LICENCE = "CC-BY-4.0"  # https://mondo.monarchinitiative.org/
     BASE_URL = "https://www.ebi.ac.uk/ols4/api"
+    VERSION_URL = "https://www.ebi.ac.uk/ols4/api/ontologies/mondo"
 
     def __init__(self, cache: Optional[SQLiteCache] = None, email: Optional[str] = None):
         super().__init__(name="MONDO", cache=cache)
@@ -21,9 +24,24 @@ class MondoAdapter(BaseBioAdapter):
         self.headers = ClientConfig.get_headers(self.email)
         self.rate_limiter = AsyncRateLimiter(requests_per_second=RateLimitConfig.MONDO_RPS)
 
-    async def resolve_gene(self, query: str, taxon_id: int = 9606) -> Optional[Dict[str, Any]]:
-        """MONDO resolves disease entities rather than genes."""
-        return None
+    def _parse_version(self, data: Any) -> Optional[str]:
+        return data.get("version")
+
+    def normalize(self, record: Dict[str, Any]) -> Optional[DiseaseEntity]:
+        """Convert an OLS term or search result to a disease. Only terms have cross-references."""
+        short_form = record.get("short_form") or ""
+        if not short_form.startswith(("MONDO_", "MONDO:")):
+            return None
+        mondo_id = short_form.replace("_", ":")
+        descriptions = record.get("description") or []
+        xrefs = (record.get("annotation") or {}).get("database_cross_reference", [])
+        return DiseaseEntity(
+            mondo_id=mondo_id,
+            name=record.get("label") or mondo_id,
+            description=descriptions[0] if descriptions else None,
+            synonyms=record.get("synonyms") or record.get("synonym") or [],
+            cross_references=[str(x) for x in xrefs] if isinstance(xrefs, list) else []
+        )
 
     async def fetch_by_id(self, mondo_id: str) -> Optional[DiseaseEntity]:
         """Fetch canonical disease entity by MONDO ID (e.g. 'MONDO:0018875' or 'MONDO_0018875')."""
@@ -37,7 +55,7 @@ class MondoAdapter(BaseBioAdapter):
             return None
 
         cache_key = f"mondo:id:{clean_id.upper()}"
-        cached = self.cache.get("mondo", cache_key)
+        cached = self._cache_get(cache_key)
         if cached:
             return DiseaseEntity(**cached)
 
@@ -45,33 +63,16 @@ class MondoAdapter(BaseBioAdapter):
         url = f"{self.BASE_URL}/ontologies/mondo/terms"
         params = {"iri": iri}
 
-        data = await self._request_json(url, params=params, timeout=RateLimitConfig.MONDO_TIMEOUT_SEC) or {}
+        response = await self.fetch(url, params=params, timeout=RateLimitConfig.MONDO_TIMEOUT_SEC)
+        data = (response.data if response else None) or {}
 
         terms = data.get("_embedded", {}).get("terms", [])
         if not terms:
             return None
 
-        term = terms[0]
-        name = term.get("label") or clean_id
-        descriptions = term.get("description", [])
-        desc = descriptions[0] if descriptions else None
-        synonyms = term.get("synonyms") or []
-        
-        # Cross references / dbxrefs
-        xrefs = []
-        annotation = term.get("annotation", {})
-        dbxrefs = annotation.get("database_cross_reference", [])
-        if isinstance(dbxrefs, list):
-            xrefs = [str(x) for x in dbxrefs]
-
-        disease = DiseaseEntity(
-            mondo_id=clean_id,
-            name=name,
-            description=desc,
-            synonyms=synonyms,
-            cross_references=xrefs
-        )
-        self.cache.set("mondo", cache_key, disease.model_dump())
+        disease = self.normalize({**terms[0], "short_form": iri_id})
+        self.attach_provenance(disease, response, clean_id)
+        self._cache_set(cache_key, disease.model_dump())
         return disease
 
     async def search_disease(self, query: str, limit: int = 5) -> List[DiseaseEntity]:
@@ -81,7 +82,7 @@ class MondoAdapter(BaseBioAdapter):
             return []
 
         cache_key = f"mondo:search:{clean_query.lower()}:{limit}"
-        cached = self.cache.get("mondo", cache_key)
+        cached = self._cache_get(cache_key)
         if cached and "items" in cached:
             return [DiseaseEntity(**item) for item in cached["items"]]
 
@@ -93,27 +94,15 @@ class MondoAdapter(BaseBioAdapter):
             "queryFields": "label,synonym"
         }
 
-        data = await self._request_json(url, params=params, timeout=RateLimitConfig.MONDO_TIMEOUT_SEC) or {}
+        response = await self.fetch(url, params=params, timeout=RateLimitConfig.MONDO_TIMEOUT_SEC)
+        data = (response.data if response else None) or {}
 
         docs = data.get("response", {}).get("docs", [])
         results: List[DiseaseEntity] = []
         for doc in docs:
-            short_form = doc.get("short_form", "")
-            if not short_form.startswith("MONDO_") and not short_form.startswith("MONDO:"):
-                continue
-            mondo_id = short_form.replace("_", ":")
-            name = doc.get("label") or mondo_id
-            descriptions = doc.get("description", [])
-            desc = descriptions[0] if descriptions else None
-            synonyms = doc.get("synonym", []) or []
+            disease = self.normalize(doc)
+            if disease:
+                results.append(self.attach_provenance(disease, response, disease.mondo_id))
 
-            results.append(DiseaseEntity(
-                mondo_id=mondo_id,
-                name=name,
-                description=desc,
-                synonyms=synonyms,
-                cross_references=[]
-            ))
-
-        self.cache.set("mondo", cache_key, {"items": [r.model_dump() for r in results]})
+        self._cache_set(cache_key, {"items": [r.model_dump() for r in results]})
         return results
