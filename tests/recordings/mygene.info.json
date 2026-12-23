@@ -1,0 +1,618 @@
+{
+ "source": "MyGene.info",
+ "licence": "MyGene.info terms of use; rights of the original sources apply",
+ "recorded_at": "2026-12-23T16:32:02Z",
+ "note": "Real responses, shortened by tests/recorded_upstream.py",
+ "exchanges": [
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://mygene.info/v3/gene/7157",
+    "params": {
+     "fields": "symbol,name,taxid,entrezgene,ensembl.gene,uniprot,HGNC,MGI,alias,type_of_gene,summary,genomic_pos"
+    }
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json; charset=UTF-8"
+   },
+   "body": {
+    "HGNC": "11998",
+    "_id": "7157",
+    "_version": 3,
+    "alias": [
+     "BCC7",
+     "BMFS5",
+     "LFS1",
+     "P53",
+     "TRP53"
+    ],
+    "ensembl": {
+     "gene": "ENSG00000141510"
+    },
+    "entrezgene": "7157",
+    "genomic_pos": {
+     "chr": "17",
+     "end": 7687546,
+     "ensemblgene": "ENSG00000141510",
+     "start": 7661779,
+     "strand": -1
+    },
+    "name": "tumor protein p53",
+    "summary": "This gene encodes a tumor suppressor protein containing transcriptional activation, DNA binding, and oligomerization domains. The encoded protein responds to diverse cellular stresses to regulate expression of target genes, thereby inducing cell cycle arrest, apoptosis, senescence, DNA repair, or changes in metabolism. Mutations in this gene are associated with a variety of human cancers, including hereditary cancers such as Li-Fraumeni syndrome. Alternative splicing of this gene and the use of alternate promoters result in multiple transcript variants and isoforms. Additional isoforms have also been shown to result from the use of alternate translation initiation codons from identical transcript variants (PMIDs: 12032546, 20937277). [provided by RefSeq, Dec 2016].",
+    "symbol": "TP53",
+    "taxid": 9606,
+    "type_of_gene": "protein-coding",
+    "uniprot": {
+     "Swiss-Prot": "P04637",
+     "TrEMBL": [
+      "A0A087WT22",
+      "A0A087X1Q1",
+      "A0A087WXZ1",
+      "H2EHT1"
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://mygene.info/v3/metadata",
+    "params": {}
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json; charset=UTF-8"
+   },
+   "body": {
+    "_warning": "Some data sources were renamed (entrez to ncbi_gene, entrez_unigene to unigene, mygene_unii to unii), along with uploaders listed in stats, upload_date and code (entrez_gene to ncbi_gene_info, entrez_accession to ncbi_gene_accession, entrez_go to ncbi_gene_go, entrez_genomic_pos to ncbi_gene_genomic_pos, entrez_retired to ncbi_gene_retired, entrez_refseq to ncbi_gene_refseq, entrez_genesummary to refseq_summary, entrez_ec to refseq_ec). src still lists the old names as aliases, but they are deprecated and will be removed in a future release. Gene fields and queries are not affected.",
+    "biothing_type": "gene",
+    "build_date": "2026-12-13T07:00:00.135393-08:00",
+    "build_version": "20261213",
+    "genome_assembly": {
+     "human": "hg38",
+     "mouse": "mm39",
+     "rat": "rn6",
+     "fruitfly": "dm6",
+     "nematode": "ce11",
+     "zebrafish": "danRer11",
+     "thale-cress": "araTha1",
+     "frog": "xenTro9",
+     "pig": "susScr11"
+    },
+    "taxonomy": {
+     "human": 9606,
+     "mouse": 10090,
+     "rat": 10116,
+     "fruitfly": 7227,
+     "nematode": 6239,
+     "zebrafish": 7955,
+     "thale-cress": 3702,
+     "frog": 8364,
+     "pig": 9823
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://mygene.info/v3/gene/ENSG00000204520",
+    "params": {
+     "fields": "symbol,name,taxid,entrezgene,ensembl.gene,uniprot,HGNC,MGI,alias,type_of_gene,summary,genomic_pos"
+    }
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json; charset=UTF-8"
+   },
+   "body": {
+    "HGNC": "7090",
+    "_id": "100507436",
+    "_version": 2,
+    "alias": [
+     "MIC-A",
+     "PERB11.1"
+    ],
+    "ensembl": [
+     {
+      "gene": "ENSG00000231225"
+     },
+     {
+      "gene": "ENSG00000235233"
+     },
+     {
+      "gene": "ENSG00000233051"
+     },
+     {
+      "gene": "ENSG00000183214"
+     },
+     {
+      "gene": "ENSG00000204520"
+     }
+    ],
+    "entrezgene": "100507436",
+    "genomic_pos": [
+     {
+      "chr": "6",
+      "end": 31415315,
+      "ensemblgene": "ENSG00000204520",
+      "start": 31399784,
+      "strand": 1
+     },
+     {
+      "chr": "HSCHR6_MHC_QBL_CTG1",
+      "end": 2671966,
+      "ensemblgene": "ENSG00000183214",
+      "start": 2655411,
+      "strand": 1
+     },
+     {
+      "chr": "HSCHR6_MHC_MANN_CTG1",
+      "end": 2724826,
+      "ensemblgene": "ENSG00000235233",
+      "start": 2708377,
+      "strand": 1
+     },
+     {
+      "chr": "HSCHR6_MHC_SSTO_CTG1",
+      "end": 2718516,
+      "ensemblgene": "ENSG00000231225",
+      "start": 2702061,
+      "strand": 1
+     },
+     {
+      "chr": "HSCHR6_MHC_COX_CTG1",
+      "end": 2896610,
+      "ensemblgene": "ENSG00000233051",
+      "start": 2880151,
+      "strand": 1
+     }
+    ],
+    "name": "MHC class I polypeptide-related sequence A",
+    "summary": "This gene encodes the highly polymorphic major histocompatability complex class I chain-related protein A. The protein product is expressed on the cell surface, although unlike canonical class I molecules it does not seem to associate with beta-2-microglobulin. It is a ligand for the NKG2-D type II integral membrane protein receptor. The protein functions as a stress-induced antigen that is broadly recognized by intestinal epithelial gamma delta T cells. Variations in this gene have been associated with susceptibility to psoriasis 1 and psoriatic arthritis, and the shedding of MICA-related antibodies and ligands is involved in the progression from monoclonal gammopathy of undetermined significance to multiple myeloma. Alternative splicing of this gene results in multiple transcript variants. [provided by RefSeq, Jan 2014].",
+    "symbol": "MICA",
+    "taxid": 9606,
+    "type_of_gene": "protein-coding",
+    "uniprot": {
+     "Swiss-Prot": "Q29983",
+     "TrEMBL": [
+      "A0A0G2JI23",
+      "Q96QC4",
+      "A0A0G2JJ55",
+      "A0A024RCL3"
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://mygene.info/v3/gene/22059",
+    "params": {
+     "fields": "symbol,name,taxid,entrezgene,ensembl.gene,uniprot,HGNC,MGI,alias,type_of_gene,summary,genomic_pos"
+    }
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json; charset=UTF-8"
+   },
+   "body": {
+    "MGI": "MGI:98834",
+    "_id": "22059",
+    "_version": 2,
+    "alias": [
+     "Tp53",
+     "bbl",
+     "bfy",
+     "bhy",
+     "p44",
+     "p53"
+    ],
+    "ensembl": [
+     {
+      "gene": "ENSMUSG00000059552"
+     },
+     {
+      "gene": "ENSMSIG00000025886"
+     }
+    ],
+    "entrezgene": "22059",
+    "genomic_pos": [
+     {
+      "chr": "QGOO01036689.1",
+      "end": 347943,
+      "ensemblgene": "ENSMSIG00000025886",
+      "start": 343420,
+      "strand": -1
+     },
+     {
+      "chr": "11",
+      "end": 69482701,
+      "ensemblgene": "ENSMUSG00000059552",
+      "start": 69469669,
+      "strand": 1
+     }
+    ],
+    "name": "transformation related protein 53",
+    "summary": "This gene encodes tumor protein p53, which responds to diverse cellular stresses to regulate target genes that induce cell cycle arrest, apoptosis, senescence, DNA repair, or changes in metabolism. p53 protein is expressed at low level in normal cells and at a high level in a variety of transformed cell lines, where it's believed to contribute to transformation and malignancy. p53 is a DNA-binding protein containing transcription activation, DNA-binding, and oligomerization domains. It is postulated to bind to a p53-binding site and activate expression of downstream genes that inhibit growth and/or invasion, and thus function as a tumor suppressor. Mice deficient for this gene are developmentally normal but are susceptible to spontaneous tumors. Evidence to date shows that this gene contains one promoter, in contrast to alternative promoters of the human gene, and transcribes a few of splice variants which encode different isoforms, although the biological validity or the full-length nature of some variants has not been determined. [provided by RefSeq, Jul 2008].",
+    "symbol": "Trp53",
+    "taxid": 10090,
+    "type_of_gene": "protein-coding",
+    "uniprot": {
+     "Swiss-Prot": "P02340",
+     "TrEMBL": [
+      "Q3UGQ1",
+      "F6V780",
+      "Q549C9",
+      "Q80ZA1"
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://mygene.info/v3/gene/6473",
+    "params": {
+     "fields": "symbol,name,taxid,entrezgene,ensembl.gene,uniprot,HGNC,MGI,alias,type_of_gene,summary,genomic_pos"
+    }
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json; charset=UTF-8"
+   },
+   "body": {
+    "HGNC": "10853",
+    "_id": "6473",
+    "_version": 1,
+    "alias": [
+     "GCFX",
+     "PHOG",
+     "SHOX1",
+     "SHOXY",
+     "SS"
+    ],
+    "ensembl": [
+     {
+      "gene": "ENSG00000185960"
+     },
+     {
+      "gene": "ENSG00000292354"
+     }
+    ],
+    "entrezgene": "6473",
+    "genomic_pos": [
+     {
+      "chr": "X",
+      "end": 659411,
+      "ensemblgene": "ENSG00000185960",
+      "start": 624344,
+      "strand": 1
+     },
+     {
+      "chr": "Y",
+      "end": 659411,
+      "ensemblgene": "ENSG00000292354",
+      "start": 624344,
+      "strand": 1
+     }
+    ],
+    "name": "SHOX homeobox",
+    "summary": "This gene belongs to the paired homeobox family and is located in the pseudoautosomal region 1 (PAR1) of X and Y chromosomes. Defects in this gene are associated with idiopathic growth retardation and in the short stature phenotype of Turner syndrome patients. This gene is highly conserved across species from mammals to fish to flies. Alternatively spliced transcript variants encoding different isoforms have been noted for this gene. [provided by RefSeq, Jul 2008].",
+    "symbol": "SHOX",
+    "taxid": 9606,
+    "type_of_gene": "protein-coding",
+    "uniprot": {
+     "Swiss-Prot": "O15266"
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://mygene.info/v3/query",
+    "params": {
+     "fields": "symbol,name,taxid,entrezgene,ensembl.gene,uniprot,HGNC,MGI,alias,type_of_gene,summary,genomic_pos",
+     "q": "symbol:\"PSA\" OR alias:\"PSA\"",
+     "size": "10",
+     "species": "9606"
+    }
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json; charset=UTF-8"
+   },
+   "body": {
+    "took": 4,
+    "total": 5,
+    "max_score": 20.41471,
+    "hits": [
+     {
+      "HGNC": "9045",
+      "_id": "5324",
+      "_score": 20.41471,
+      "alias": [
+       "PSA",
+       "SGPA",
+       "SRS4",
+       "ZNF912"
+      ],
+      "ensembl": {
+       "gene": "ENSG00000181690"
+      },
+      "entrezgene": "5324",
+      "genomic_pos": {
+       "chr": "8",
+       "end": 56211357,
+       "ensemblgene": "ENSG00000181690",
+       "start": 56160909,
+       "strand": -1
+      },
+      "name": "PLAG1 zinc finger",
+      "summary": "Pleomorphic adenoma gene 1 encodes a zinc finger protein with 2 putative nuclear localization signals. PLAG1, which is developmentally regulated, has been shown to be consistently rearranged in pleomorphic adenomas of the salivary glands. PLAG1 is activated by the reciprocal chromosomal translocations involving 8q12 in a subset of salivary gland pleomorphic adenomas. Three transcript variants encoding two different isoforms have been found for this gene. [provided by RefSeq, Jul 2008].",
+      "symbol": "PLAG1",
+      "taxid": 9606,
+      "type_of_gene": "protein-coding",
+      "uniprot": {
+       "Swiss-Prot": "Q6DJT9",
+       "TrEMBL": [
+        "A0ACP2FEQ2",
+        "A0ACP2DIG8",
+        "A0ACP2FEQ4"
+       ]
+      }
+     },
+     {
+      "HGNC": "7900",
+      "_id": "9520",
+      "_score": 20.41471,
+      "alias": [
+       "AAP-S",
+       "MP100",
+       "PSA"
+      ],
+      "ensembl": {
+       "gene": "ENSG00000141279"
+      },
+      "entrezgene": "9520",
+      "genomic_pos": {
+       "chr": "17",
+       "end": 47624707,
+       "ensemblgene": "ENSG00000141279",
+       "start": 47522942,
+       "strand": 1
+      },
+      "name": "aminopeptidase puromycin sensitive",
+      "summary": "This gene encodes the puromycin-sensitive aminopeptidase, a zinc metallopeptidase which hydrolyzes amino acids from the N-terminus of its substrate. The protein has been localized to both the cytoplasm and to cellular membranes. This enzyme degrades enkaphalins in the brain, and studies in mouse suggest that it is involved in proteolytic events regulating the cell cycle. [provided by RefSeq, Jul 2008].",
+      "symbol": "NPEPPS",
+      "taxid": 9606,
+      "type_of_gene": "protein-coding",
+      "uniprot": {
+       "Swiss-Prot": "P55786",
+       "TrEMBL": [
+        "A0A7I2V389",
+        "E9PLK3",
+        "A0A7I2V3W8",
+        "B7Z899"
+       ]
+      }
+     },
+     {
+      "HGNC": "9456",
+      "_id": "5627",
+      "_score": 20.41471,
+      "alias": [
+       "PROS",
+       "PS21",
+       "PS22",
+       "PS23",
+       "PS24",
+       "PS25",
+       "PSA",
+       "THPH5",
+       "THPH6"
+      ],
+      "ensembl": {
+       "gene": "ENSG00000184500"
+      },
+      "entrezgene": "5627",
+      "genomic_pos": {
+       "chr": "3",
+       "end": 93980003,
+       "ensemblgene": "ENSG00000184500",
+       "start": 93873038,
+       "strand": -1
+      },
+      "name": "protein S",
+      "summary": "This gene encodes a vitamin K-dependent plasma protein that functions as a cofactor for the anticoagulant protease, activated protein C (APC) to inhibit blood coagulation. It is found in plasma in both a free, functionally active form and also in an inactive form complexed with C4b-binding protein. Mutations in this gene result in autosomal dominant hereditary thrombophilia. An inactive pseudogene of this locus is located at an adjacent region on chromosome 3. Alternative splicing results in multiple transcript variants encoding different isoforms that may undergo similar processing to generate mature protein. [provided by RefSeq, Oct 2015].",
+      "symbol": "PROS1",
+      "taxid": 9606,
+      "type_of_gene": "protein-coding",
+      "uniprot": {
+       "Swiss-Prot": "P07225",
+       "TrEMBL": [
+        "A0A0S2Z4K3",
+        "A0A3B3ISQ0",
+        "A0A0S2Z4L3",
+        "C9K0R0"
+       ]
+      }
+     },
+     {
+      "HGNC": "19129",
+      "_id": "29968",
+      "_score": 20.41471,
+      "alias": [
+       "EPIP",
+       "NLS2",
+       "PSA",
+       "PSAT",
+       "PSATD"
+      ],
+      "ensembl": {
+       "gene": "ENSG00000135069"
+      },
+      "entrezgene": "29968",
+      "genomic_pos": {
+       "chr": "9",
+       "end": 78356024,
+       "ensemblgene": "ENSG00000135069",
+       "start": 78297094,
+       "strand": 1
+      },
+      "name": "phosphoserine aminotransferase 1",
+      "summary": "This gene encodes a member of the class-V pyridoxal-phosphate-dependent aminotransferase family. The encoded protein is a phosphoserine aminotransferase and decreased expression may be associated with schizophrenia. Mutations in this gene are also associated with phosphoserine aminotransferase deficiency. Alternative splicing results in multiple transcript variants. Pseudogenes of this gene have been defined on chromosomes 1, 3, and 8. [provided by RefSeq, Jul 2013].",
+      "symbol": "PSAT1",
+      "taxid": 9606,
+      "type_of_gene": "protein-coding",
+      "uniprot": {
+       "Swiss-Prot": "Q9Y617",
+       "TrEMBL": [
+        "A0ACP2BPG6",
+        "A0ACP2BPI7",
+        "A0ACP2E5A5",
+        "A0ACP2E5A9"
+       ]
+      }
+     },
+     {
+      "HGNC": "6364",
+      "_id": "354",
+      "_score": 20.41471,
+      "alias": [
+       "APS",
+       "KLK2A1",
+       "PSA",
+       "hK3"
+      ],
+      "ensembl": {
+       "gene": "ENSG00000142515"
+      },
+      "entrezgene": "354",
+      "genomic_pos": {
+       "chr": "19",
+       "end": 50860767,
+       "ensemblgene": "ENSG00000142515",
+       "start": 50854915,
+       "strand": 1
+      },
+      "name": "kallikrein related peptidase 3",
+      "summary": "Kallikreins are a subgroup of serine proteases having diverse physiological functions. Growing evidence suggests that many kallikreins are implicated in carcinogenesis and some have potential as novel cancer and other disease biomarkers. The gene is one of the fifteen kallikrein subfamily members located in a cluster on chromosome 19. It encodes a single-chain glycoprotein, a protease which is synthesized in the epithelial cells of the prostate gland, and is present in seminal plasma. It is thought to function normally in the liquefaction of seminal coagulum, presumably by hydrolysis of the high molecular mass seminal vesicle protein. The serum level of this protein, called PSA in the clinical setting, is useful in the diagnosis and monitoring of prostatic carcinoma. Alternate splicing of this gene generates several transcript variants encoding different isoforms. [provided by RefSeq, Dec 2019].",
+      "symbol": "KLK3",
+      "taxid": 9606,
+      "type_of_gene": "protein-coding",
+      "uniprot": {
+       "Swiss-Prot": "P07288",
+       "TrEMBL": [
+        "A0A0B4J1X3",
+        "Q546G3",
+        "A0ACP2GL52",
+        "M0R1F0"
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://mygene.info/v3/query",
+    "params": {
+     "fields": "symbol,name,taxid,entrezgene,ensembl.gene,uniprot,HGNC,MGI,alias,type_of_gene,summary,genomic_pos",
+     "q": "symbol:\"tp53\" OR alias:\"tp53\"",
+     "size": "10",
+     "species": "9606"
+    }
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json; charset=UTF-8"
+   },
+   "body": {
+    "took": 6,
+    "total": 1,
+    "max_score": 18.00398,
+    "hits": [
+     {
+      "HGNC": "11998",
+      "_id": "7157",
+      "_score": 18.00398,
+      "alias": [
+       "BCC7",
+       "BMFS5",
+       "LFS1",
+       "P53",
+       "TRP53"
+      ],
+      "ensembl": {
+       "gene": "ENSG00000141510"
+      },
+      "entrezgene": "7157",
+      "genomic_pos": {
+       "chr": "17",
+       "end": 7687546,
+       "ensemblgene": "ENSG00000141510",
+       "start": 7661779,
+       "strand": -1
+      },
+      "name": "tumor protein p53",
+      "summary": "This gene encodes a tumor suppressor protein containing transcriptional activation, DNA binding, and oligomerization domains. The encoded protein responds to diverse cellular stresses to regulate expression of target genes, thereby inducing cell cycle arrest, apoptosis, senescence, DNA repair, or changes in metabolism. Mutations in this gene are associated with a variety of human cancers, including hereditary cancers such as Li-Fraumeni syndrome. Alternative splicing of this gene and the use of alternate promoters result in multiple transcript variants and isoforms. Additional isoforms have also been shown to result from the use of alternate translation initiation codons from identical transcript variants (PMIDs: 12032546, 20937277). [provided by RefSeq, Dec 2016].",
+      "symbol": "TP53",
+      "taxid": 9606,
+      "type_of_gene": "protein-coding",
+      "uniprot": {
+       "Swiss-Prot": "P04637",
+       "TrEMBL": [
+        "A0A087WT22",
+        "A0A087X1Q1",
+        "A0A087WXZ1",
+        "H2EHT1"
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://mygene.info/v3/gene/999999999",
+    "params": {
+     "fields": "symbol,name,taxid,entrezgene,ensembl.gene,uniprot,HGNC,MGI,alias,type_of_gene,summary,genomic_pos"
+    }
+   },
+   "status": 404,
+   "headers": {
+    "content-type": "application/json; charset=UTF-8"
+   },
+   "body": {
+    "code": 404,
+    "success": false,
+    "error": "Not Found."
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://mygene.info/v3/query",
+    "params": {
+     "fields": "symbol,name,taxid,entrezgene,ensembl.gene,uniprot,HGNC,MGI,alias,type_of_gene,summary,genomic_pos",
+     "q": "symbol:\"NOTAGENE1\" OR alias:\"NOTAGENE1\"",
+     "size": "10",
+     "species": "9606"
+    }
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json; charset=UTF-8"
+   },
+   "body": {
+    "took": 1,
+    "total": 0,
+    "max_score": null,
+    "hits": []
+   }
+  }
+ ]
+}

@@ -38,6 +38,8 @@ class RateLimitConfig:
     ENSEMBL_TIMEOUT_SEC: float = 25.0
     MGI_RPS: float = 5.0
     MGI_TIMEOUT_SEC: float = 15.0
+    MYGENE_RPS: float = 5.0  # MyGene.info states no figure
+    MYGENE_TIMEOUT_SEC: float = 15.0
     QUICKGO_RPS: float = 10.0
     QUICKGO_TIMEOUT_SEC: float = 15.0
     REACTOME_RPS: float = 5.0

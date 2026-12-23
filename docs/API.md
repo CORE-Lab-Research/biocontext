@@ -135,8 +135,15 @@ async def main():
     target_assocs = await resolver.get_target_diseases("TP53", limit=3)
     print("Associated Diseases:", [(a.disease_name, a.score) for a in target_assocs.associations])
 
+    # 6. Gene descriptions and name search (MyGene.info)
+    gene = await resolver.mygene.fetch_by_id("7157")
+    print("Summary:", gene.summary)
+    print("Genes named PSA:", [g.symbol for g in await resolver.mygene.search_by_name("PSA")])
+
 asyncio.run(main())
 ```
+
+`resolver.mygene` is separate from gene resolution: `resolve` does not use it, because MyGene.info combines other databases and is no authority for gene names. When a gene has Ensembl IDs on more than one chromosome, such as `SHOX` on X and Y, `ensembl_gene_id` and `location` are `None`. Coordinates are given for human and mouse only.
 
 ---
 
@@ -239,7 +246,7 @@ Genes, proteins, orthologs, diseases, publications, GO terms, pathway details an
 
 - `source_id`: identifier the record was requested or returned under; `null` for text searches. For GO annotations and Reactome pathways it is the UniProt accession they were requested for.
 - `retrieved_at`: UTC time the data was fetched from the source. Reading it from the cache does not change it.
-- `source_version`: release stated by the source, otherwise `null`. HGNC, NCBI, Europe PMC and GO annotations have none. Ensembl, Reactome, MONDO, MGI (release of the Alliance of Genome Resources) and GO terms state it on a separate endpoint that is checked at most once an hour, so for up to an hour after a release the previous one may be named.
+- `source_version`: release stated by the source, otherwise `null`. HGNC, NCBI, Europe PMC and GO annotations have none. Ensembl, Reactome, MONDO, MGI (release of the Alliance of Genome Resources), MyGene.info and GO terms state it on a separate endpoint that is checked at most once an hour, so for up to an hour after a release the previous one may be named.
 - `licence`: terms the source publishes its data under. The page each one was taken from is noted in the adapter.
 
 Graph nodes and edges have a single `provenance` object with the same fields plus `confidence` and `evidence_code`. The time, release and licence are `null` if the database itself was not queried, e.g. for a UniProt accession listed by HGNC.
@@ -250,6 +257,7 @@ Graph nodes and edges have a single `provenance` object with the same fields plu
 | UniProt, Gene Ontology, MONDO, MGI | CC BY 4.0 |
 | Ensembl | No restrictions placed by Ensembl; third-party constraints may apply |
 | NCBI Gene | No restrictions placed by NCBI; submitters may claim rights |
+| MyGene.info | [Terms of use](https://mygene.info/terms); rights of the original sources apply |
 | Europe PMC | No additional restrictions placed by EMBL-EBI; publishers and authors may hold rights |
 
 ### Documented Limitations
