@@ -1,0 +1,384 @@
+{
+ "source": "Reactome",
+ "licence": "CC0-1.0",
+ "recorded_at": "2026-12-23T10:13:07Z",
+ "note": "Real responses, shortened by tests/recorded_upstream.py",
+ "exchanges": [
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://reactome.org/ContentService/data/mapping/UniProt/P04637/pathways",
+    "params": {}
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json;charset=UTF-8"
+   },
+   "body": [
+    {
+     "dbId": 111448,
+     "displayName": "Activation of NOXA and translocation to mitochondria",
+     "stId": "R-HSA-111448",
+     "stIdVersion": "R-HSA-111448.5",
+     "isInDisease": false,
+     "isInferred": false,
+     "maxDepth": 2,
+     "name": [
+      "Activation of NOXA and translocation to mitochondria"
+     ],
+     "releaseDate": "2004-10-27",
+     "speciesName": "Homo sapiens",
+     "hasDiagram": false,
+     "hasEHLD": false,
+     "lastUpdatedDate": "2016-03-24",
+     "schemaClass": "Pathway",
+     "className": "Pathway"
+    },
+    {
+     "dbId": 139915,
+     "displayName": "Activation of PUMA and translocation to mitochondria",
+     "stId": "R-HSA-139915",
+     "stIdVersion": "R-HSA-139915.8",
+     "isInDisease": false,
+     "isInferred": false,
+     "maxDepth": 2,
+     "name": [
+      "Activation of PUMA and translocation to mitochondria"
+     ],
+     "releaseDate": "2004-10-27",
+     "speciesName": "Homo sapiens",
+     "hasDiagram": false,
+     "hasEHLD": false,
+     "lastUpdatedDate": "2016-03-24",
+     "schemaClass": "Pathway",
+     "className": "Pathway"
+    },
+    {
+     "dbId": 1912408,
+     "displayName": "Pre-NOTCH Transcription and Translation",
+     "stId": "R-HSA-1912408",
+     "stIdVersion": "R-HSA-1912408.8",
+     "isInDisease": false,
+     "isInferred": false,
+     "maxDepth": 3,
+     "name": [
+      "Pre-NOTCH Transcription and Translation"
+     ],
+     "releaseDate": "2012-03-13",
+     "speciesName": "Homo sapiens",
+     "doi": "10.3180/R-HSA-1912408.3",
+     "hasDiagram": false,
+     "hasEHLD": false,
+     "lastUpdatedDate": "2018-06-13",
+     "schemaClass": "Pathway",
+     "className": "Pathway"
+    },
+    {
+     "dbId": 2559580,
+     "displayName": "Oxidative Stress Induced Senescence",
+     "stId": "R-HSA-2559580",
+     "stIdVersion": "R-HSA-2559580.8",
+     "isInDisease": false,
+     "isInferred": false,
+     "maxDepth": 2,
+     "name": [
+      "Oxidative Stress Induced Senescence"
+     ],
+     "releaseDate": "2013-09-18",
+     "speciesName": "Homo sapiens",
+     "hasDiagram": true,
+     "hasEHLD": false,
+     "lastUpdatedDate": "2019-12-10",
+     "schemaClass": "Pathway",
+     "className": "Pathway"
+    }
+   ]
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://reactome.org/ContentService/data/database/version",
+    "params": {}
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "text/plain;charset=UTF-8"
+   },
+   "body": 99
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://reactome.org/ContentService/data/query/R-HSA-5357801",
+    "params": {}
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json;charset=UTF-8"
+   },
+   "body": {
+    "dbId": 5357801,
+    "displayName": "Programmed Cell Death",
+    "stId": "R-HSA-5357801",
+    "stIdVersion": "R-HSA-5357801.4",
+    "isInDisease": false,
+    "isInferred": false,
+    "maxDepth": 8,
+    "name": [
+     "Programmed Cell Death"
+    ],
+    "releaseDate": "2014-12-11",
+    "speciesName": "Homo sapiens",
+    "figure": [
+     {
+      "dbId": 9628906,
+      "displayName": "/figures/ehld/R-HSA-5357801.svg",
+      "url": "/figures/ehld/R-HSA-5357801.svg",
+      "className": "Figure",
+      "schemaClass": "Figure"
+     }
+    ],
+    "goBiologicalProcess": {
+     "dbId": 2274,
+     "displayName": "programmed cell death",
+     "accession": "0012501",
+     "databaseName": "GO",
+     "definition": "\"A process which begins when a cell receives an internal or external signal and activates a series of biochemical events (signaling pathway). The process ends with the death of the cell.\" [GOC:lr, GOC:mtg_apoptosis]",
+     "name": "programmed cell death",
+     "url": "https://www.ebi.ac.uk/QuickGO/term/GO:0012501",
+     "className": "GO_BiologicalProcess",
+     "schemaClass": "GO_BiologicalProcess"
+    },
+    "literatureReference": [
+     {
+      "dbId": 5675514,
+      "displayName": "Essential versus accessory aspects of cell death: recommendations of the NCCD 2015",
+      "title": "Essential versus accessory aspects of cell death: recommendations of the NCCD 2015",
+      "journal": "Cell Death Differ.",
+      "pages": "58-73",
+      "pubMedIdentifier": 25236395,
+      "volume": 22,
+      "year": 2015,
+      "url": "http://www.ncbi.nlm.nih.gov/pubmed/25236395",
+      "className": "LiteratureReference",
+      "schemaClass": "LiteratureReference"
+     }
+    ],
+    "orthologousEvent": [
+     {
+      "dbId": 11188930,
+      "displayName": "Programmed Cell Death",
+      "stId": "R-PFA-5357801",
+      "stIdVersion": "R-PFA-5357801.1",
+      "isInDisease": false,
+      "isInferred": true,
+      "maxDepth": 6,
+      "name": [
+       "Programmed Cell Death"
+      ],
+      "releaseDate": "2026-12-14",
+      "speciesName": "Plasmodium falciparum",
+      "inferredFrom": [
+       5357801
+      ],
+      "hasDiagram": true,
+      "hasEHLD": false,
+      "schemaClass": "TopLevelPathway",
+      "className": "TopLevelPathway"
+     },
+     {
+      "dbId": 11166895,
+      "displayName": "Programmed Cell Death",
+      "stId": "R-SCE-5357801",
+      "stIdVersion": "R-SCE-5357801.1",
+      "isInDisease": false,
+      "isInferred": true,
+      "maxDepth": 6,
+      "name": [
+       "Programmed Cell Death"
+      ],
+      "releaseDate": "2026-12-14",
+      "speciesName": "Saccharomyces cerevisiae",
+      "inferredFrom": [
+       5357801
+      ],
+      "hasDiagram": true,
+      "hasEHLD": false,
+      "schemaClass": "TopLevelPathway",
+      "className": "TopLevelPathway"
+     },
+     {
+      "dbId": 11138199,
+      "displayName": "Programmed Cell Death",
+      "stId": "R-SPO-5357801",
+      "stIdVersion": "R-SPO-5357801.1",
+      "isInDisease": false,
+      "isInferred": true,
+      "maxDepth": 6,
+      "name": [
+       "Programmed Cell Death"
+      ],
+      "releaseDate": "2026-12-14",
+      "speciesName": "Schizosaccharomyces pombe",
+      "inferredFrom": [
+       5357801
+      ],
+      "hasDiagram": true,
+      "hasEHLD": false,
+      "schemaClass": "TopLevelPathway",
+      "className": "TopLevelPathway"
+     },
+     {
+      "dbId": 11108476,
+      "displayName": "Programmed Cell Death",
+      "stId": "R-DDI-5357801",
+      "stIdVersion": "R-DDI-5357801.1",
+      "isInDisease": false,
+      "isInferred": true,
+      "maxDepth": 6,
+      "name": [
+       "Programmed Cell Death"
+      ],
+      "releaseDate": "2026-12-14",
+      "speciesName": "Dictyostelium discoideum",
+      "inferredFrom": [
+       5357801
+      ],
+      "hasDiagram": true,
+      "hasEHLD": false,
+      "schemaClass": "TopLevelPathway",
+      "className": "TopLevelPathway"
+     }
+    ],
+    "species": [
+     {
+      "dbId": 48887,
+      "displayName": "Homo sapiens",
+      "name": [
+       "Homo sapiens",
+       "H. sapiens",
+       "Hs",
+       "human"
+      ],
+      "taxId": "9606",
+      "abbreviation": "HSA",
+      "className": "Species",
+      "schemaClass": "Species"
+     }
+    ],
+    "summation": [
+     {
+      "dbId": 5643916,
+      "displayName": "Cell death is a fundamental cellular response that has a cru...",
+      "text": "Cell death is a fundamental cellular response that has a crucial role in shaping our bodies during development and in regulating tissue homeostasis by eliminating unwanted cells. There are a number of different forms of cell death, each with a corresponding number of complex subprocesses. The first form of regulated or programmed cell death to be characterized was apoptosis. Evidence has emerged for a number of regulated non-apoptotic cell death pathways, including some with morphological features that were previously attributed to necrosis. More recently necrosis has been subdivided into parts including programmed necrotic cell death processes, such as RIP1-mediated regulated necrosis or pyroptosis.<br>Reactome currently represents programmed cell death using the model of extrinsic signalling that leads to a molecular decision point pivoting on caspase-8 activation or inhibition. Caspase-8 activation tilts the cell towards apoptosis, while caspase-8 inhibition tilts the cell towards Regulated Necrosis.<p>The terminology and molecular definitions of cell death-related events annotated here are consistent with the 2015 recommendations of the Nomenclature Committee on Cell Death (NCCD) (Galluzzi L et al. 2015).",
+      "className": "Summation",
+      "schemaClass": "Summation"
+     }
+    ],
+    "reviewStatus": {
+     "dbId": 9821382,
+     "displayName": "five stars",
+     "definition": "externally reviewed",
+     "name": [
+      "five stars"
+     ],
+     "className": "ReviewStatus",
+     "schemaClass": "ReviewStatus"
+    },
+    "hasDiagram": true,
+    "hasEHLD": true,
+    "lastUpdatedDate": "2022-09-14",
+    "hasEvent": [
+     {
+      "dbId": 109581,
+      "displayName": "Apoptosis",
+      "stId": "R-HSA-109581",
+      "stIdVersion": "R-HSA-109581.6",
+      "isInDisease": false,
+      "isInferred": false,
+      "maxDepth": 7,
+      "name": [
+       "Apoptosis"
+      ],
+      "releaseDate": "2004-09-20",
+      "speciesName": "Homo sapiens",
+      "eventOf": [
+       5357801
+      ],
+      "hasDiagram": true,
+      "hasEHLD": true,
+      "lastUpdatedDate": "2022-06-09",
+      "schemaClass": "Pathway",
+      "className": "Pathway"
+     },
+     {
+      "dbId": 5218859,
+      "displayName": "Regulated Necrosis",
+      "stId": "R-HSA-5218859",
+      "stIdVersion": "R-HSA-5218859.6",
+      "isInDisease": false,
+      "isInferred": false,
+      "maxDepth": 5,
+      "name": [
+       "Regulated Necrosis",
+       "Programmed necrosis"
+      ],
+      "releaseDate": "2015-03-19",
+      "speciesName": "Homo sapiens",
+      "eventOf": [
+       5357801
+      ],
+      "doi": "10.3180/REACT_355207.1",
+      "hasDiagram": true,
+      "hasEHLD": true,
+      "lastUpdatedDate": "2022-12-07",
+      "schemaClass": "Pathway",
+      "className": "Pathway"
+     }
+    ],
+    "schemaClass": "TopLevelPathway",
+    "className": "TopLevelPathway"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://reactome.org/ContentService/data/mapping/UniProt/Q99ZZ9/pathways",
+    "params": {}
+   },
+   "status": 404,
+   "headers": {
+    "content-type": "application/json;charset=UTF-8"
+   },
+   "body": {
+    "code": 404,
+    "reason": "NOT_FOUND",
+    "url": "http://reactome.org/ContentService/data/mapping/UniProt/Q99ZZ9/pathways",
+    "messages": [
+     "No pathways found for UniProt:Q99ZZ9"
+    ],
+    "targets": null
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://reactome.org/ContentService/data/query/R-HSA-999999999",
+    "params": {}
+   },
+   "status": 404,
+   "headers": {
+    "content-type": "application/json;charset=UTF-8"
+   },
+   "body": {
+    "code": 404,
+    "reason": "NOT_FOUND",
+    "url": "http://reactome.org/ContentService/data/query/R-HSA-999999999",
+    "messages": [
+     "Id: R-HSA-999999999 has not been found in the System"
+    ],
+    "targets": null
+   }
+  }
+ ]
+}

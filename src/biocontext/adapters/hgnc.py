@@ -4,7 +4,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from biocontext.adapters._url import quote_path
-from biocontext.base import BaseBioAdapter, SourceResponse, SQLiteCache
+from biocontext.base import AsyncRateLimiter, BaseBioAdapter, SourceResponse, SQLiteCache
 from biocontext.config import ClientConfig, RateLimitConfig, ScoringConfig
 from biocontext.schemas import GeneEntity, GenomicLocation
 
@@ -25,6 +25,7 @@ class HGNCAdapter(BaseBioAdapter):
         super().__init__(name="HGNC", cache=cache)
         self.email = ClientConfig.get_email(email)
         self.headers = ClientConfig.get_headers(self.email)
+        self.rate_limiter = AsyncRateLimiter(requests_per_second=RateLimitConfig.HGNC_RPS)
 
     def normalize(self, record: Dict[str, Any]) -> Optional[GeneEntity]:
         """Convert an HGNC record to a gene."""

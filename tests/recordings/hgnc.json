@@ -1,0 +1,405 @@
+{
+ "source": "HGNC",
+ "licence": "CC0-1.0",
+ "recorded_at": "2026-12-23T10:13:10Z",
+ "note": "Real responses, shortened by tests/recorded_upstream.py",
+ "exchanges": [
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://rest.genenames.org/fetch/symbol/TP53",
+    "params": {}
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json;charset=utf-8"
+   },
+   "body": {
+    "responseHeader": {
+     "status": 0,
+     "QTime": 0
+    },
+    "response": {
+     "numFound": 1,
+     "start": 0,
+     "numFoundExact": true,
+     "docs": [
+      {
+       "date_name_changed": "2008-01-16T00:00:00Z",
+       "date_modified": "2023-01-20T00:00:00Z",
+       "ccds_id": [
+        "CCDS11118",
+        "CCDS45605",
+        "CCDS45606",
+        "CCDS73963"
+       ],
+       "location": "17p13.1",
+       "uniprot_ids": [
+        "P04637"
+       ],
+       "vega_id": "OTTHUMG00000162125",
+       "gene_group_id": [
+        4068
+       ],
+       "gencc": "HGNC:11998",
+       "pubmed_id": [
+        6396087,
+        3456488,
+        2047879
+       ],
+       "omim_id": [
+        "191170"
+       ],
+       "alias_name": [
+        "Li-Fraumeni syndrome"
+       ],
+       "locus_type": "gene with protein product",
+       "gene_group": [
+        "p53 transcription factor family"
+       ],
+       "ensembl_gene_id": "ENSG00000141510",
+       "symbol": "TP53",
+       "mgd_id": [
+        "MGI:98834"
+       ],
+       "uuid": "aa69eb5d-2c9d-4af6-8ca9-5f5386416195",
+       "status": "Approved",
+       "mane_select": [
+        "ENST00000269305.9",
+        "NM_000546.6"
+       ],
+       "alias_symbol": [
+        "p53",
+        "LFS1"
+       ],
+       "rgd_id": [
+        "RGD:3889"
+       ],
+       "locus_group": "protein-coding gene",
+       "orphanet": 120204,
+       "ucsc_id": "uc060aur.1",
+       "name": "tumor protein p53",
+       "agr": "HGNC:11998",
+       "cosmic": "TP53",
+       "lsdb": [
+        "IARC TP53 Mutation Database|http://www-p53.iarc.fr/",
+        "p53 UMD TP53 mutation database|http://p53.fr/",
+        "Database of Germline p53 Mutations|http://www.lf2.cuni.cz/projects/germline_mut_p53.htm",
+        "MUTP53LOAD, Mutant p53 Loss Of Activity Database|http://www.umd.be:2072/"
+       ],
+       "hgnc_id": "HGNC:11998",
+       "date_approved_reserved": "1986-01-01T00:00:00Z",
+       "refseq_accession": [
+        "NM_000546"
+       ],
+       "entrez_id": "7157",
+       "ena": [
+        "AF307851"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://rest.genenames.org/fetch/entrez_id/7157",
+    "params": {}
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json;charset=utf-8"
+   },
+   "body": {
+    "responseHeader": {
+     "status": 0,
+     "QTime": 0
+    },
+    "response": {
+     "numFound": 1,
+     "start": 0,
+     "numFoundExact": true,
+     "docs": [
+      {
+       "date_name_changed": "2008-01-16T00:00:00Z",
+       "date_modified": "2023-01-20T00:00:00Z",
+       "ccds_id": [
+        "CCDS11118",
+        "CCDS45605",
+        "CCDS45606",
+        "CCDS73963"
+       ],
+       "location": "17p13.1",
+       "uniprot_ids": [
+        "P04637"
+       ],
+       "vega_id": "OTTHUMG00000162125",
+       "gene_group_id": [
+        4068
+       ],
+       "gencc": "HGNC:11998",
+       "pubmed_id": [
+        6396087,
+        3456488,
+        2047879
+       ],
+       "omim_id": [
+        "191170"
+       ],
+       "alias_name": [
+        "Li-Fraumeni syndrome"
+       ],
+       "locus_type": "gene with protein product",
+       "gene_group": [
+        "p53 transcription factor family"
+       ],
+       "ensembl_gene_id": "ENSG00000141510",
+       "symbol": "TP53",
+       "mgd_id": [
+        "MGI:98834"
+       ],
+       "uuid": "aa69eb5d-2c9d-4af6-8ca9-5f5386416195",
+       "status": "Approved",
+       "mane_select": [
+        "ENST00000269305.9",
+        "NM_000546.6"
+       ],
+       "alias_symbol": [
+        "p53",
+        "LFS1"
+       ],
+       "rgd_id": [
+        "RGD:3889"
+       ],
+       "locus_group": "protein-coding gene",
+       "orphanet": 120204,
+       "ucsc_id": "uc060aur.1",
+       "name": "tumor protein p53",
+       "agr": "HGNC:11998",
+       "cosmic": "TP53",
+       "lsdb": [
+        "IARC TP53 Mutation Database|http://www-p53.iarc.fr/",
+        "p53 UMD TP53 mutation database|http://p53.fr/",
+        "Database of Germline p53 Mutations|http://www.lf2.cuni.cz/projects/germline_mut_p53.htm",
+        "MUTP53LOAD, Mutant p53 Loss Of Activity Database|http://www.umd.be:2072/"
+       ],
+       "hgnc_id": "HGNC:11998",
+       "date_approved_reserved": "1986-01-01T00:00:00Z",
+       "refseq_accession": [
+        "NM_000546"
+       ],
+       "entrez_id": "7157",
+       "ena": [
+        "AF307851"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://rest.genenames.org/fetch/prev_symbol/HER2",
+    "params": {}
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json;charset=utf-8"
+   },
+   "body": {
+    "responseHeader": {
+     "status": 0,
+     "QTime": 0
+    },
+    "response": {
+     "numFound": 0,
+     "start": 0,
+     "numFoundExact": true,
+     "docs": []
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://rest.genenames.org/fetch/alias_symbol/HER2",
+    "params": {}
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json;charset=utf-8"
+   },
+   "body": {
+    "responseHeader": {
+     "status": 0,
+     "QTime": 0
+    },
+    "response": {
+     "numFound": 1,
+     "start": 0,
+     "numFoundExact": true,
+     "docs": [
+      {
+       "ena": [
+        "X03363"
+       ],
+       "entrez_id": "2064",
+       "hgnc_id": "HGNC:3430",
+       "date_approved_reserved": "2001-06-22T00:00:00Z",
+       "refseq_accession": [
+        "NM_004448"
+       ],
+       "name": "erb-b2 receptor tyrosine kinase 2",
+       "agr": "HGNC:3430",
+       "cosmic": "ERBB2",
+       "lsdb": [
+        "LRG_724|http://ftp.ebi.ac.uk/pub/databases/lrgex/LRG_724.xml"
+       ],
+       "locus_group": "protein-coding gene",
+       "ucsc_id": "uc002hso.4",
+       "cd": "CD340",
+       "prev_symbol": [
+        "NGL"
+       ],
+       "alias_symbol": [
+        "NEU",
+        "HER-2",
+        "CD340",
+        "HER2"
+       ],
+       "rgd_id": [
+        "RGD:2561"
+       ],
+       "uuid": "cb1fe68b-12d4-41e7-a59f-25e04a86b72f",
+       "status": "Approved",
+       "mane_select": [
+        "ENST00000269571.10",
+        "NM_004448.4"
+       ],
+       "ensembl_gene_id": "ENSG00000141736",
+       "symbol": "ERBB2",
+       "mgd_id": [
+        "MGI:95410"
+       ],
+       "alias_name": [
+        "neuro/glioblastoma derived oncogene homolog",
+        "human epidermal growth factor receptor 2",
+        "metastatic lymph node gene 19"
+       ],
+       "gene_group": [
+        "CD molecules",
+        "Minor histocompatibility antigens",
+        "Erb-b2 receptor tyrosine kinases",
+        "MicroRNA protein coding host genes"
+       ],
+       "locus_type": "gene with protein product",
+       "pubmed_id": [
+        2903500,
+        2885835,
+        1675005
+       ],
+       "omim_id": [
+        "164870"
+       ],
+       "gencc": "HGNC:3430",
+       "iuphar": "HGNC:3430",
+       "vega_id": "OTTHUMG00000179300",
+       "gene_group_id": [
+        471,
+        870,
+        1096,
+        1691
+       ],
+       "prev_name": [
+        "v-erb-b2 avian erythroblastic leukemia viral oncogene homolog 2 (neuro/glioblastoma derived oncogene homolog)",
+        "v-erb-b2 avian erythroblastic leukemia viral oncogene homolog 2"
+       ],
+       "uniprot_ids": [
+        "P04626"
+       ],
+       "ccds_id": [
+        "CCDS32642",
+        "CCDS45667",
+        "CCDS74052",
+        "CCDS77016"
+       ],
+       "location": "17q12",
+       "date_name_changed": "2014-12-19T00:00:00Z",
+       "date_modified": "2023-01-20T00:00:00Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://rest.genenames.org/search/symbol/TP5*",
+    "params": {}
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json;charset=utf-8"
+   },
+   "body": {
+    "responseHeader": {
+     "status": 0,
+     "QTime": 2
+    },
+    "response": {
+     "numFound": 23,
+     "start": 0,
+     "maxScore": 1.0,
+     "numFoundExact": true,
+     "docs": [
+      {
+       "symbol": "TP53",
+       "hgnc_id": "HGNC:11998",
+       "score": 1.0
+      },
+      {
+       "hgnc_id": "HGNC:29984",
+       "symbol": "TP53AIP1",
+       "score": 1.0
+      },
+      {
+       "hgnc_id": "HGNC:11999",
+       "symbol": "TP53BP1",
+       "score": 1.0
+      },
+      {
+       "symbol": "TP53BP2",
+       "hgnc_id": "HGNC:12000",
+       "score": 1.0
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://rest.genenames.org/fetch/symbol/NOTAGENE1",
+    "params": {}
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json;charset=utf-8"
+   },
+   "body": {
+    "responseHeader": {
+     "status": 0,
+     "QTime": 0
+    },
+    "response": {
+     "numFound": 0,
+     "start": 0,
+     "numFoundExact": true,
+     "docs": []
+    }
+   }
+  }
+ ]
+}

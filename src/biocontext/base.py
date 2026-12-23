@@ -147,6 +147,25 @@ class AsyncRateLimiter:
 RETRYABLE_STATUS = frozenset({408, 429, 500, 502, 503, 504})
 RETRY_BACKOFF_SEC = 0.8
 
+CONNECT_TIMEOUT_SEC = 10.0
+# Limit for one attempt as a whole. The timeout of an adapter only limits the wait for the next data.
+REQUEST_TIMEOUT_SEC = 30.0
+MAX_BODY_BYTES = 8 * 1024 * 1024
+
+
+class _BodyTooLarge(Exception):
+    """A response exceeded MAX_BODY_BYTES."""
+
+
+async def _read_body(resp: httpx.Response) -> bytes:
+    """Read a streamed response, giving up as soon as its decompressed size exceeds MAX_BODY_BYTES."""
+    body = bytearray()
+    async for chunk in resp.aiter_bytes():
+        body += chunk
+        if len(body) > MAX_BODY_BYTES:
+            raise _BodyTooLarge
+    return bytes(body)
+
 
 # Part of every adapter cache key: change it when stored records lack fields that new ones have
 CACHE_FORMAT = "f2"
@@ -203,6 +222,9 @@ class BaseBioAdapter(ABC):
         status is in not_found. Raises UpstreamError when the source stays
         unreachable, keeps failing, or rejects the request. The headers of a successful
         response are added to response_headers when it is given, with lower-case names.
+
+        Each attempt is limited to CONNECT_TIMEOUT_SEC for connecting, timeout for every wait
+        for data, REQUEST_TIMEOUT_SEC in total, and MAX_BODY_BYTES of response body.
         """
         method = "GET" if json_body is None else "POST"
         detail = "no attempt made"
@@ -210,10 +232,14 @@ class BaseBioAdapter(ABC):
             if self.rate_limiter:
                 await self.rate_limiter.acquire()
             try:
-                async with httpx.AsyncClient(timeout=timeout) as client:
-                    resp = await client.request(method, url, params=params, json=json_body, headers=self.headers)
+                async with (
+                    asyncio.timeout(REQUEST_TIMEOUT_SEC),
+                    httpx.AsyncClient(timeout=httpx.Timeout(timeout, connect=CONNECT_TIMEOUT_SEC)) as client,
+                    client.stream(method, url, params=params, json=json_body, headers=self.headers) as resp,
+                ):
+                    body = await _read_body(resp) if resp.status_code == 200 else b""
                 if resp.status_code == 200:
-                    data = resp.json()
+                    data = json.loads(body)
                     if response_headers is not None:
                         response_headers.update({k.lower(): v for k, v in resp.headers.items()})
                     return data
@@ -222,7 +248,10 @@ class BaseBioAdapter(ABC):
                 detail = f"HTTP {resp.status_code}"
                 if resp.status_code not in RETRYABLE_STATUS:
                     break
-            except (httpx.TransportError, ValueError) as e:
+            except _BodyTooLarge:
+                detail = f"response exceeds {MAX_BODY_BYTES // 1024 ** 2} MiB, request fewer results"
+                break
+            except (httpx.TransportError, httpx.DecodingError, TimeoutError, ValueError) as e:
                 # ValueError covers a 200 response whose body is not JSON (e.g. a maintenance page)
                 detail = type(e).__name__
             logger.warning("%s request attempt %d/%d failed | url=%s error=%s", self.name, attempt, attempts, url, detail)

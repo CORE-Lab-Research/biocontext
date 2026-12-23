@@ -1,0 +1,450 @@
+{
+ "source": "MONDO",
+ "licence": "CC-BY-4.0",
+ "recorded_at": "2026-12-23T10:13:09Z",
+ "note": "Real responses, shortened by tests/recorded_upstream.py",
+ "exchanges": [
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://www.ebi.ac.uk/ols4/api/ontologies/mondo/terms",
+    "params": {
+     "iri": "http://purl.obolibrary.org/obo/MONDO_0018875"
+    }
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "_embedded": {
+     "terms": [
+      {
+       "iri": "http://purl.obolibrary.org/obo/MONDO_0018875",
+       "lang": "en",
+       "description": [
+        "An autosomal dominant cancer predisposition disorder caused by pathogenic variants in the TP53 gene, characterized by an increased risk of a wide range of cancers, including but not limited to breast cancer, soft tissue sarcomas, osteosarcomas, brain tumors, adrenocortical carcinoma and leukemias."
+       ],
+       "synonyms": [
+        "sarcoma, breast, leukemia and adrenal gland syndrome",
+        "LFS",
+        "LFS1",
+        "LFS3"
+       ],
+       "annotation": {
+        "curated content resource": [
+         "https://www.malacards.org/card/li_fraumeni_syndrome",
+         "https://www.malacards.org/card/li_fraumeni_syndrome_1"
+        ],
+        "database_cross_reference": [
+         "DOID:0111503",
+         "DOID:3012",
+         "GARD:0006902",
+         "ICD9:V84.01"
+        ],
+        "has close match": [
+         "http://identifiers.org/meddra/10066795"
+        ],
+        "has exact match": [
+         "http://id.who.int/icd/entity/1968061860",
+         "http://identifiers.org/medgen/88399",
+         "http://identifiers.org/mesh/D016864",
+         "http://identifiers.org/snomedct/428850001"
+        ],
+        "id": [
+         "MONDO:0018875"
+        ],
+        "term tracker item": [
+         "https://github.com/monarch-initiative/mondo/issues/6260",
+         "https://github.com/monarch-initiative/mondo/issues/6752",
+         "https://github.com/monarch-initiative/mondo/issues/9178"
+        ]
+       },
+       "label": "Li-Fraumeni syndrome",
+       "ontology_name": "mondo",
+       "ontology_prefix": "MONDO",
+       "ontology_iri": "http://purl.obolibrary.org/obo/mondo/mondo-international.owl",
+       "is_obsolete": false,
+       "term_replaced_by": null,
+       "is_defining_ontology": true,
+       "has_children": false,
+       "is_root": false,
+       "short_form": "MONDO_0018875",
+       "obo_id": "MONDO:0018875",
+       "in_subset": [
+        "doid_rare",
+        "gard_rare",
+        "nord_rare",
+        "ordo_disorder"
+       ],
+       "obo_definition_citation": [
+        {
+         "definition": "An autosomal dominant cancer predisposition disorder caused by pathogenic variants in the TP53 gene, characterized by an increased risk of a wide range of cancers, including but not limited to breast cancer, soft tissue sarcomas, osteosarcomas, brain tumors, adrenocortical carcinoma and leukemias.",
+         "oboXrefs": [
+          {
+           "database": "Orphanet",
+           "id": "524",
+           "description": null,
+           "url": "http://www.orpha.net/ORDO/Orphanet_524"
+          },
+          {
+           "database": null,
+           "id": "https://www.clinicalgenome.org/working-groups/clinical-domain/hereditary-cancer/",
+           "description": null,
+           "url": "https://www.clinicalgenome.org/working-groups/clinical-domain/hereditary-cancer/"
+          }
+         ]
+        }
+       ],
+       "obo_xref": [
+        {
+         "database": "DOID",
+         "id": "0111503",
+         "description": "MONDO:equivalentTo",
+         "url": "http://purl.obolibrary.org/obo/DOID_0111503"
+        },
+        {
+         "database": "DOID",
+         "id": "3012",
+         "description": "MONDO:equivalentTo",
+         "url": "http://purl.obolibrary.org/obo/DOID_3012"
+        },
+        {
+         "database": "GARD",
+         "id": "0006902",
+         "description": "MONDO:GARD",
+         "url": "https://rarediseases.info.nih.gov/?gard_id=0006902"
+        },
+        {
+         "database": "ICD9",
+         "id": "V84.01",
+         "description": "MONDO:relatedTo",
+         "url": null
+        }
+       ],
+       "obo_synonym": [
+        {
+         "name": "LFS",
+         "scope": "hasExactSynonym",
+         "type": "abbreviation",
+         "xrefs": [
+          {
+           "database": "DOID",
+           "id": "3012",
+           "description": null,
+           "url": "http://purl.obolibrary.org/obo/DOID_3012"
+          },
+          {
+           "database": "OMIM",
+           "id": "151623",
+           "description": null,
+           "url": "https://omim.org/entry/151623"
+          }
+         ]
+        },
+        {
+         "name": "Li Fraumeni syndrome",
+         "scope": "hasExactSynonym",
+         "type": null,
+         "xrefs": [
+          {
+           "database": "GARD",
+           "id": "0006902",
+           "description": null,
+           "url": "https://rarediseases.info.nih.gov/?gard_id=0006902"
+          }
+         ]
+        },
+        {
+         "name": "Li-Fraumeni familial cancer susceptibility syndrome",
+         "scope": "hasExactSynonym",
+         "type": null,
+         "xrefs": [
+          {
+           "database": "NCIT",
+           "id": "C3476",
+           "description": null,
+           "url": "http://purl.obolibrary.org/obo/NCIT_C3476"
+          }
+         ]
+        },
+        {
+         "name": "Li-Fraumeni syndrome caused by mutation in TP53",
+         "scope": "hasExactSynonym",
+         "type": null,
+         "xrefs": [
+          {
+           "database": "MONDO",
+           "id": "design_pattern",
+           "description": null,
+           "url": null
+          }
+         ]
+        }
+       ],
+       "is_preferred_root": false,
+       "_links": {
+        "self": {
+         "href": "http://www.ebi.ac.uk/ols4/api/ontologies/mondo/terms/http%253A%252F%252Fpurl.obolibrary.org%252Fobo%252FMONDO_0018875?lang=en"
+        },
+        "parents": {
+         "href": "http://www.ebi.ac.uk/ols4/api/ontologies/mondo/terms/http%253A%252F%252Fpurl.obolibrary.org%252Fobo%252FMONDO_0018875/parents"
+        },
+        "ancestors": {
+         "href": "http://www.ebi.ac.uk/ols4/api/ontologies/mondo/terms/http%253A%252F%252Fpurl.obolibrary.org%252Fobo%252FMONDO_0018875/ancestors"
+        },
+        "hierarchicalParents": {
+         "href": "http://www.ebi.ac.uk/ols4/api/ontologies/mondo/terms/http%253A%252F%252Fpurl.obolibrary.org%252Fobo%252FMONDO_0018875/hierarchicalParents"
+        },
+        "hierarchicalAncestors": {
+         "href": "http://www.ebi.ac.uk/ols4/api/ontologies/mondo/terms/http%253A%252F%252Fpurl.obolibrary.org%252Fobo%252FMONDO_0018875/hierarchicalAncestors"
+        },
+        "jstree": {
+         "href": "http://www.ebi.ac.uk/ols4/api/ontologies/mondo/terms/http%253A%252F%252Fpurl.obolibrary.org%252Fobo%252FMONDO_0018875/jstree"
+        },
+        "graph": {
+         "href": "http://www.ebi.ac.uk/ols4/api/ontologies/mondo/terms/http%253A%252F%252Fpurl.obolibrary.org%252Fobo%252FMONDO_0018875/graph"
+        },
+        "has_material_basis_in_germline_mutation_in": {
+         "href": "http://www.ebi.ac.uk/ols4/api/ontologies/mondo/terms/http%253A%252F%252Fpurl.obolibrary.org%252Fobo%252FMONDO_0018875/http%253A%252F%252Fpurl.obolibrary.org%252Fobo%252FRO_0004003"
+        }
+       }
+      }
+     ]
+    },
+    "_links": {
+     "self": {
+      "href": "http://www.ebi.ac.uk/ols4/api/ontologies/mondo/terms?iri=http%3A%2F%2Fpurl.obolibrary.org%2Fobo%2FMONDO_0018875"
+     }
+    },
+    "page": {
+     "size": 1,
+     "totalElements": 1,
+     "totalPages": 1,
+     "number": 0
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://www.ebi.ac.uk/ols4/api/ontologies/mondo",
+    "params": {}
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "languages": [
+     "en",
+     "ja"
+    ],
+    "lang": "en",
+    "ontologyId": "mondo",
+    "loaded": "2026-12-18T15:55:19.084249375",
+    "updated": "2026-12-18T15:55:19.084249375",
+    "status": "LOADED",
+    "message": "",
+    "version": "2026-12-01",
+    "fileHash": null,
+    "loadAttempts": 0,
+    "numberOfTerms": 63607,
+    "numberOfProperties": 494,
+    "numberOfIndividuals": 18,
+    "config": {
+     "id": "mondo",
+     "versionIri": "http://purl.obolibrary.org/obo/mondo/releases/2026-12-01/mondo-international.owl",
+     "namespace": "mondo",
+     "preferredPrefix": "MONDO",
+     "title": "Mondo Disease Ontology",
+     "description": "A semi-automatically constructed ontology that merges in multiple disease resources to yield a coherent merged ontology.",
+     "homepage": "https://monarch-initiative.github.io/mondo",
+     "version": "2026-12-01",
+     "mailingList": "https://groups.google.com/group/mondo-users",
+     "tracker": "https://github.com/monarch-initiative/mondo/issues",
+     "logo": null,
+     "creators": [],
+     "annotations": null,
+     "fileLocation": "https://purl.obolibrary.org/obo/mondo/mondo-international.owl",
+     "oboSlims": false,
+     "labelProperty": "http://www.w3.org/2000/01/rdf-schema#label",
+     "definitionProperties": [],
+     "synonymProperties": [],
+     "hierarchicalProperties": [],
+     "baseUris": [],
+     "hiddenProperties": [],
+     "preferredRootTerms": [],
+     "isSkos": false,
+     "allowDownload": false
+    },
+    "baseUris": [],
+    "_links": {
+     "self": {
+      "href": "http://www.ebi.ac.uk/ols4/api/ontologies/mondo?lang=en"
+     },
+     "terms": {
+      "href": "http://www.ebi.ac.uk/ols4/api/ontologies/mondo/terms"
+     },
+     "properties": {
+      "href": "http://www.ebi.ac.uk/ols4/api/ontologies/mondo/properties"
+     },
+     "individuals": {
+      "href": "http://www.ebi.ac.uk/ols4/api/ontologies/mondo/individuals"
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://www.ebi.ac.uk/ols4/api/search",
+    "params": {
+     "ontology": "mondo",
+     "q": "Li-Fraumeni syndrome",
+     "queryFields": "label,synonym",
+     "rows": "3"
+    }
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json;charset=UTF-8"
+   },
+   "body": {
+    "response": {
+     "docs": [
+      {
+       "iri": "http://purl.obolibrary.org/obo/MONDO_0018875",
+       "ontology_name": "mondo",
+       "related_synonyms": [
+        "LFS1",
+        "LFS3",
+        "SBLA syndrome (sarcoma, breast, leukemia, and adrenal gland)",
+        "sarcoma family syndrome of Li and Fraumeni"
+       ],
+       "ontology_prefix": "MONDO",
+       "short_form": "MONDO_0018875",
+       "description": [
+        "An autosomal dominant cancer predisposition disorder caused by pathogenic variants in the TP53 gene, characterized by an increased risk of a wide range of cancers, including but not limited to breast cancer, soft tissue sarcomas, osteosarcomas, brain tumors, adrenocortical carcinoma and leukemias."
+       ],
+       "label": "Li-Fraumeni syndrome",
+       "obo_id": "MONDO:0018875",
+       "type": "class",
+       "exact_synonyms": [
+        "sarcoma, breast, leukemia and adrenal gland syndrome",
+        "LFS",
+        "Li Fraumeni syndrome",
+        "Li-Fraumeni familial cancer susceptibility syndrome"
+       ]
+      },
+      {
+       "iri": "http://purl.obolibrary.org/obo/MONDO_0800290",
+       "ontology_name": "mondo",
+       "ontology_prefix": "MONDO",
+       "short_form": "MONDO_0800290",
+       "description": [],
+       "label": "Li-fraumeni-like syndrome",
+       "obo_id": "MONDO:0800290",
+       "type": "class",
+       "exact_synonyms": [
+        "LFL"
+       ]
+      }
+     ],
+     "numFound": 2,
+     "start": 0
+    },
+    "responseHeader": {
+     "QTime": 0,
+     "status": 0
+    },
+    "facet_counts": {
+     "facet_fields": {
+      "ontologyPreferredPrefix": [
+       "MONDO",
+       "2"
+      ],
+      "isDefiningOntology": [
+       "true",
+       "2"
+      ],
+      "ontologyId": [
+       "ncit",
+       "45",
+       "medgen",
+       "12"
+      ],
+      "ontologyIri": [
+       "http://purl.obolibrary.org/obo/mondo/mondo-international.owl",
+       "2"
+      ],
+      "isObsolete": [
+       "false",
+       "2",
+       "true",
+       "2"
+      ],
+      "type": [
+       "class",
+       "2"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://www.ebi.ac.uk/ols4/api/ontologies/mondo/terms",
+    "params": {
+     "iri": "http://purl.obolibrary.org/obo/MONDO_9999999"
+    }
+   },
+   "status": 404,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "body": {
+    "status": 404,
+    "message": "The requested resource was not found"
+   }
+  },
+  {
+   "request": {
+    "method": "GET",
+    "url": "https://www.ebi.ac.uk/ols4/api/search",
+    "params": {
+     "ontology": "mondo",
+     "q": "notadisease1",
+     "queryFields": "label,synonym",
+     "rows": "5"
+    }
+   },
+   "status": 200,
+   "headers": {
+    "content-type": "application/json;charset=UTF-8"
+   },
+   "body": {
+    "response": {
+     "docs": [],
+     "numFound": 0,
+     "start": 0
+    },
+    "responseHeader": {
+     "QTime": 0,
+     "status": 0
+    },
+    "facet_counts": {
+     "facet_fields": {
+      "ontologyPreferredPrefix": [],
+      "isDefiningOntology": [],
+      "ontologyId": [],
+      "ontologyIri": [],
+      "isObsolete": [],
+      "type": []
+     }
+    }
+   }
+  }
+ ]
+}

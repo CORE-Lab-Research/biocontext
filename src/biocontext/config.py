@@ -30,7 +30,9 @@ class RateLimitConfig:
     """Outbound API request rate limits (requests per second)."""
     NCBI_WITHOUT_KEY_RPS: float = 2.8
     NCBI_WITH_KEY_RPS: float = 9.5
+    HGNC_RPS: float = 9.5  # HGNC asks for at most 10 req/sec
     HGNC_TIMEOUT_SEC: float = 10.0
+    UNIPROT_RPS: float = 10.0  # UniProt states no figure
     UNIPROT_TIMEOUT_SEC: float = 10.0
     ENSEMBL_RPS: float = 14.0  # Ensembl allows up to 15 req/sec
     ENSEMBL_TIMEOUT_SEC: float = 25.0
