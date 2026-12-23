@@ -52,8 +52,8 @@ Biological nomenclature is notoriously messy: historical aliases, deprecated ide
   * Dual output modes: Interactive terminal stdout or formatted CSV exports.
   * Auto-detecting CSV/TSV input parser.
 * **Production-Grade Persistence & Reliability**:
-  * Embedded SQLite cache with Write-Ahead Logging (WAL) and configurable TTL to minimize latency and eliminate redundant network calls.
-  * Exponential backoff, jitter, and graceful degradation for resilient uptime.
+  * Embedded SQLite cache (7-day expiry, 24 hours for literature; location set with `BIOCONTEXT_CACHE_PATH`) to minimize latency and eliminate redundant network calls.
+  * Automatic retries, per-source rate limiting, and explicit reporting of upstream outages for resilient uptime.
 * **Zero-Hallucination Guarantee**:
   * Every resolution result includes exact matching rules, confidence scores ($0.0 - 1.0$), and authoritative source citations. No imaginary biological data.
 * **Model Context Protocol (MCP)**:
@@ -137,13 +137,13 @@ biocontext cache clear
 
 ## 🔌 Available MCP Tools
 
-When connected via MCP, BioContext exposes 12 production-ready biological, clinical & literature tools:
+When connected via MCP, BioContext exposes 16 production-ready biological, clinical & literature tools:
 
 | MCP Tool | Signature & Parameters | Description |
 | :--- | :--- | :--- |
 | `resolve_gene` | `query: str`, `taxon_id: int = 9606`, `chromosome: str = None`, `locus_type: str = None` | Resolves symbols, aliases, Entrez IDs, UniProt accessions, or MGI IDs with contextual scoring adjustments. |
 | `batch_resolve_genes` | `queries: list[str]`, `taxon_id: int = 9606`, `concurrency: int = 5` | High-throughput concurrent resolution engine with execution metrics. |
-| `get_protein` | `accession: str` | Retrieves structured protein metadata from UniProtKB by primary accession (e.g. `P04637`). |
+| `get_protein_info` | `accession: str` | Retrieves structured protein metadata from UniProtKB by primary accession (e.g. `P04637`). |
 | `annotate_function` | `query: str`, `taxon_id: int = 9606`, `aspect: str = None`, `limit: int = 10` | Fetches Gene Ontology terms with evidence codes from EMBL-EBI QuickGO. |
 | `get_go_term` | `go_id: str` | Inspects a specific Gene Ontology term definition and aspect. |
 | `get_pathways` | `query: str`, `taxon_id: int = 9606`, `species: str = "Homo sapiens"`, `limit: int = 10` | Maps genes/proteins to biological pathways via Reactome. |
@@ -152,7 +152,11 @@ When connected via MCP, BioContext exposes 12 production-ready biological, clini
 | `get_target_diseases` | `gene: str`, `limit: int = 10` | Retrieves evidence-backed therapeutic target-disease associations from Open Targets Platform. |
 | `get_supporting_publications` | `query: str`, `limit: int = 5` | Retrieves peer-reviewed supporting scientific publications and citations from Europe PMC / PubMed. |
 | `get_publication_details` | `identifier: str` | Fetches detailed publication metadata, abstract, and citation counts by PMID, PMCID, or DOI. |
-| `get_mouse_gene` | `mgi_id: str` | Direct lookup of mouse gene models from MGI. |
+| `get_mouse_gene` | `query: str` | Looks up mouse gene models from MGI. |
+| `get_transcripts` | `query: str`, `species: str = "homo_sapiens"` | Fetches transcripts, the canonical isoform, and exon models from Ensembl. |
+| `find_orthologs` | `query: str`, `target_species: str = "mus_musculus"`, `source_species: str = "homo_sapiens"` | Finds orthologous genes across species via Ensembl. |
+| `build_entity_subgraph` | `query: str`, `taxon_id: int = 9606`, `include_*: bool = True` | Builds a knowledge subgraph around a gene: proteins, transcripts, pathways, GO terms, diseases, publications. |
+| `traverse_biological_graph` | `source_query: str`, `target_query: str`, `max_hops: int = 3`, `min_score: float = 0.0`, `target_type: str = None` | Lists evidence-backed paths from a gene to a target entity. |
 
 
 ---
@@ -213,10 +217,10 @@ If you use BioContext in your scientific research or software workflows, please 
 }
 ```
 
-Or reference [CITATION.cff](file:///home/nanda/projects/biocontext/CITATION.cff).
+Or reference [CITATION.cff](CITATION.cff).
 
 ---
 
 ## ⚖️ License
 
-Distributed under the [Apache License, Version 2.0](file:///home/nanda/projects/biocontext/LICENSE).
+Distributed under the [Apache License, Version 2.0](LICENSE).

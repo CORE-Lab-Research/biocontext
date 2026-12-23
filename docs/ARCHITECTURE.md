@@ -42,7 +42,7 @@ BioContext provides authoritative biological entity resolution and contextual in
                                        ▼
                        ┌───────────────────────────────┐
                        │     SQLite Persistence Cache  │
-                       │    (~/.cache/biocontext/..)   │
+                       │    (.cache/biocontext.db)     │
                        └───────────────────────────────┘
 ```
 
@@ -62,7 +62,8 @@ Implements hierarchical lookup rules with protein-coding gene prioritization:
 5. **Typo / Fuzzy Recovery**: Levenshtein-distance fallback for minor typos when strict matches fail.
 
 ### C. Persistent Caching Layer (`base.py`)
-- SQLite key-value store with configurable Time-To-Live (TTL).
+- SQLite key-value store at `.cache/biocontext.db` under the working directory, or at the path in `BIOCONTEXT_CACHE_PATH`.
+- Entries expire after 7 days, literature entries after 24 hours.
 - Caches raw responses and parsed models to eliminate redundant network roundtrips and protect upstream public bioinformatics APIs from rate-limiting.
 
 ### D. Ensembl Adapter Resilience & Protocol Strategy (`adapters.py`)
@@ -70,7 +71,7 @@ Implements hierarchical lookup rules with protein-coding gene prioritization:
 - **Intraservice Fallback Pipeline**: To safeguard against intermittent Ensembl server errors (HTTP 500/503) post-e116 release, the adapter implements automatic path degradation:
   1. `/homology/id/` failures degrade seamlessly to `/homology/symbol/{species}/{symbol}`.
   2. Heavy transcript lookups with `expand=1` fallback to `expand=0` and recover full isoform hierarchies via symbol enrichment.
-  3. Exponential backoff and token-bucket rate limiting guarantee zero-crash execution across high-concurrency workloads.
+  3. Increasing retry delays and token-bucket rate limiting guarantee zero-crash execution across high-concurrency workloads.
 
 ---
 
@@ -81,6 +82,6 @@ BioContext enforces a strict **"Fail Safely over Guessing"** design pattern:
 | Principle | Implementation |
 | :--- | :--- |
 | **Deterministic Provenance** | Every resolution result links directly to authoritative accession numbers (`hgnc_id`, `entrez_id`, `ensembl_gene_id`, `uniprot_ids`). No synthetic or randomized fallbacks are permitted. |
-| **Explicit Confidence Scores** | Outputs include scores from `1.0` (exact approved symbol) to `0.85` (alias), `0.60` (fuzzy), or `0.0` (unresolved). |
+| **Explicit Confidence Scores** | Outputs include scores from `1.0` (exact approved symbol) to `0.85` (alias), `0.75` (fuzzy), or `0.0` (unresolved). |
 | **Transparent Audit Trails** | Every result object includes `match_reasons` detailing the exact rule, source authority, and evaluation details. |
 | **Safe Failure State** | Unresolvable queries return `match_status: "unresolved"` rather than making speculative guesses. |

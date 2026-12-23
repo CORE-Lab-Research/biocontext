@@ -246,7 +246,7 @@ CLI_COMMANDS_REGISTRY: List[Dict[str, Any]] = [
     },
     {
         "name": "bench",
-        "help": "Run empirical 25-case resolution accuracy benchmark (KPI validation)",
+        "help": "Run empirical 100-case resolution accuracy benchmark (KPI validation)",
         "arguments": []
     },
     {

@@ -35,7 +35,7 @@ BioContext provides authoritative biological entity resolution, functional annot
                         ▼
          ┌──────────────────────────────┐
          │     SQLite Persistent Cache  │
-         │     (~/.cache/biocontext/..) │
+         │     (.cache/biocontext.db)   │
          └──────────────────────────────┘
 ```
 
