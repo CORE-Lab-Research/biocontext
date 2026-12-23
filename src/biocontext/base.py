@@ -1,11 +1,31 @@
 """Base adapter and caching abstractions for biological data sources."""
 
 from abc import ABC, abstractmethod
-from typing import Any, Dict, Optional
+from typing import Any, Collection, Dict, Optional
+import asyncio
 import json
 import sqlite3
 import time
 from pathlib import Path
+
+import httpx
+
+from biocontext.logging import get_logger
+
+logger = get_logger("base")
+
+
+class UpstreamError(RuntimeError):
+    """An upstream database could not be queried.
+
+    Raised instead of returning an empty result, so callers can tell "the source
+    has no data" apart from "the source did not answer".
+    """
+
+    def __init__(self, source: str, detail: str):
+        super().__init__(f"{source} unavailable: {detail}")
+        self.source = source
+        self.detail = detail
 
 
 class SQLiteCache:
@@ -92,7 +112,6 @@ class AsyncRateLimiter:
     """Token-bucket async rate limiter preventing HTTP 429 penalties."""
 
     def __init__(self, requests_per_second: float):
-        import asyncio
         self.rate = requests_per_second
         self.interval = 1.0 / requests_per_second if requests_per_second > 0 else 0.0
         self.lock = asyncio.Lock()
@@ -101,7 +120,6 @@ class AsyncRateLimiter:
     async def acquire(self) -> None:
         if self.rate <= 0:
             return
-        import asyncio
         async with self.lock:
             now = asyncio.get_event_loop().time()
             elapsed = now - self.last_request_time
@@ -110,12 +128,57 @@ class AsyncRateLimiter:
             self.last_request_time = asyncio.get_event_loop().time()
 
 
+RETRYABLE_STATUS = frozenset({408, 429, 500, 502, 503, 504})
+RETRY_BACKOFF_SEC = 0.8
+
+
 class BaseBioAdapter(ABC):
     """Abstract Base Class for external biological resource adapters."""
 
     def __init__(self, name: str, cache: Optional[SQLiteCache] = None):
         self.name = name
         self.cache = cache or SQLiteCache()
+        self.headers: Dict[str, str] = {}
+        self.rate_limiter: Optional[AsyncRateLimiter] = None
+
+    async def _request_json(
+        self,
+        url: str,
+        *,
+        params: Optional[Dict[str, Any]] = None,
+        json_body: Optional[Dict[str, Any]] = None,
+        timeout: float = 15.0,
+        attempts: int = 3,
+        not_found: Collection[int] = (400, 404),
+    ) -> Optional[Any]:
+        """Request JSON from the upstream source, retrying transient failures.
+
+        Sends a POST when json_body is given, otherwise a GET. Returns None when the
+        status is in not_found. Raises UpstreamError when the source stays
+        unreachable, keeps failing, or rejects the request.
+        """
+        method = "GET" if json_body is None else "POST"
+        detail = "no attempt made"
+        for attempt in range(1, attempts + 1):
+            if self.rate_limiter:
+                await self.rate_limiter.acquire()
+            try:
+                async with httpx.AsyncClient(timeout=timeout) as client:
+                    resp = await client.request(method, url, params=params, json=json_body, headers=self.headers)
+                if resp.status_code == 200:
+                    return resp.json()
+                if resp.status_code in not_found:
+                    return None
+                detail = f"HTTP {resp.status_code}"
+                if resp.status_code not in RETRYABLE_STATUS:
+                    break
+            except (httpx.TransportError, ValueError) as e:
+                # ValueError covers a 200 response whose body is not JSON (e.g. a maintenance page)
+                detail = type(e).__name__
+            logger.warning("%s request attempt %d/%d failed | url=%s error=%s", self.name, attempt, attempts, url, detail)
+            if attempt < attempts:
+                await asyncio.sleep(RETRY_BACKOFF_SEC * attempt)
+        raise UpstreamError(self.name, detail)
 
     @abstractmethod
     async def resolve_gene(self, query: str, taxon_id: int = 9606) -> Optional[Dict[str, Any]]:

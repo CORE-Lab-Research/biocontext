@@ -115,7 +115,7 @@ All contributions must pass existing tests and include tests for new functionali
    ```bash
    uv run pytest tests/ -m "not network"
    ```
-   Every test outside `tests/test_offline_robustness.py` calls live upstream APIs and is
+   Every test outside the offline modules (e.g. `tests/test_resolver_integrity.py`) calls live upstream APIs and is
    marked `network` automatically by `tests/conftest.py`. Add new offline modules to
    `OFFLINE_MODULES` there.
 

@@ -8,9 +8,10 @@ import json
 import sys
 from typing import List
 
+from biocontext.base import UpstreamError
 from biocontext.config import CLI_COMMANDS_REGISTRY
 from biocontext.logging import setup_logging
-from biocontext.resolver import EntityResolver
+from biocontext.resolver import EntityResolver, raise_if_unavailable
 from biocontext.schemas import ResolutionContext
 from biocontext.server import mcp
 
@@ -43,6 +44,15 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 async def run_cli_async(args: argparse.Namespace) -> int:
+    """Run a subcommand. Exit code 3 means an upstream database did not answer."""
+    try:
+        return await _dispatch(args)
+    except UpstreamError as e:
+        print(json.dumps({"status": "upstream_error", "source": e.source, "error": str(e)}, indent=2))
+        return 3
+
+
+async def _dispatch(args: argparse.Namespace) -> int:
     resolver = EntityResolver()
 
     if args.command == "resolve":
@@ -162,7 +172,8 @@ async def run_cli_async(args: argparse.Namespace) -> int:
                 print(gene.model_dump_json(indent=2))
                 return 0
         res = await resolver.resolve(query=clean_q, taxon_id=10090)
-        if res and res.resolved_entity:
+        raise_if_unavailable(res)
+        if res.resolved_entity:
             print(res.resolved_entity.model_dump_json(indent=2))
             return 0
         print(json.dumps({"status": "not_found", "query": clean_q, "taxon_id": 10090}, indent=2))

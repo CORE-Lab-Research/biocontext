@@ -1,6 +1,7 @@
 import asyncio
+import re
 import time
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
 
 from biocontext.adapters import (
     EnsemblAdapter,
@@ -14,7 +15,7 @@ from biocontext.adapters import (
     ReactomeAdapter,
     UniProtAdapter,
 )
-from biocontext.base import SQLiteCache
+from biocontext.base import SQLiteCache, UpstreamError
 from biocontext.config import ScoringConfig
 from biocontext.logging import get_logger
 from biocontext.schemas import (
@@ -26,15 +27,38 @@ from biocontext.schemas import (
     LiteratureContext,
     MatchReason,
     PathwayContext,
-    PathwayEntity,
+    ProteinEntity,
     PublicationEntity,
     ResolutionContext,
     ResolutionResult,
     TargetAssociationContext,
-    TargetDiseaseAssociation,
 )
 
 logger = get_logger("resolver")
+
+HUMAN_TAXON = 9606
+MOUSE_TAXON = 10090
+
+# MatchReason rules that report an upstream outage instead of a match
+RULE_UPSTREAM_UNAVAILABLE = "upstream_unavailable"
+RULE_ENRICHMENT_INCOMPLETE = "enrichment_incomplete"
+
+# https://www.uniprot.org/help/accession_numbers, plus an optional isoform suffix
+UNIPROT_ACCESSION = re.compile(
+    r"(?:[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9](?:[A-Z][A-Z0-9]{2}[0-9]){1,2})(?:-\d+)?", re.IGNORECASE
+)
+
+
+def outage_reasons(result: ResolutionResult) -> List[MatchReason]:
+    """Return the audit entries describing sources that did not answer."""
+    return [r for r in result.match_reasons if r.rule in (RULE_UPSTREAM_UNAVAILABLE, RULE_ENRICHMENT_INCOMPLETE)]
+
+
+def raise_if_unavailable(result: ResolutionResult) -> None:
+    """Raise UpstreamError if a query is unresolved because a source did not answer."""
+    if result.resolved_entity is None:
+        for reason in outage_reasons(result):
+            raise UpstreamError(reason.source, reason.details or "no details")
 
 
 class EntityResolver:
@@ -113,100 +137,163 @@ class EntityResolver:
 
         return round(confidence, 2)
 
-    async def _enrich_entity(self, gene: GeneEntity, query_source: str = "generic") -> GeneEntity:
-        """Universally reconcile cross-database IDs and annotations across HGNC, UniProt, and Ensembl."""
-        if not gene or not gene.symbol:
-            return gene
+    async def _enrich_entity(self, gene: GeneEntity) -> List[UpstreamError]:
+        """Fill in missing cross-database IDs, transcripts and coordinates in place.
 
-        # 1. Human (taxon 9606): cross-enrich with HGNC if key IDs or synonyms are missing
-        if gene.taxon_id == 9606:
-            needs_hgnc = not gene.hgnc_id or not gene.ncbi_gene_id or not gene.ensembl_gene_id or not gene.synonyms
-            if needs_hgnc:
+        Returns the outages that left the entity incomplete, so that the caller can
+        report them and avoid caching a degraded result.
+        """
+        outages: List[UpstreamError] = []
+
+        if gene.taxon_id == HUMAN_TAXON:
+            if not (gene.hgnc_id and gene.ncbi_gene_id and gene.ensembl_gene_id and gene.synonyms):
                 try:
-                    hgnc_match = await self.hgnc.fetch_by_symbol(gene.symbol)
-                    if hgnc_match:
-                        if not gene.hgnc_id and hgnc_match.hgnc_id:
-                            gene.hgnc_id = hgnc_match.hgnc_id
-                        if not gene.ncbi_gene_id and hgnc_match.ncbi_gene_id:
-                            gene.ncbi_gene_id = hgnc_match.ncbi_gene_id
-                        if not gene.ensembl_gene_id and hgnc_match.ensembl_gene_id:
-                            gene.ensembl_gene_id = hgnc_match.ensembl_gene_id
-                        if not gene.name and hgnc_match.name:
-                            gene.name = hgnc_match.name
-                        if hgnc_match.synonyms:
-                            current_syns = set(gene.synonyms or [])
-                            for s in hgnc_match.synonyms:
-                                if s not in current_syns:
-                                    gene.synonyms.append(s)
-                                    current_syns.add(s)
-                except Exception as e:
-                    logger.debug(f"HGNC back-enrichment skipped: {e}")
+                    match = await self.hgnc.fetch_by_symbol(gene.symbol)
+                    # A conflicting Entrez ID means a different gene that shares the symbol
+                    if match and gene.ncbi_gene_id in (None, match.ncbi_gene_id):
+                        gene.hgnc_id = gene.hgnc_id or match.hgnc_id
+                        gene.ncbi_gene_id = gene.ncbi_gene_id or match.ncbi_gene_id
+                        gene.ensembl_gene_id = gene.ensembl_gene_id or match.ensembl_gene_id
+                        gene.name = gene.name or match.name
+                        gene.synonyms = list(dict.fromkeys(gene.synonyms + match.synonyms))
+                except UpstreamError as e:
+                    outages.append(e)
 
-            # 2. Reconcile UniProt Accession ID if missing
             if not gene.uniprot_ids:
                 try:
-                    u_res = await self.uniprot.resolve_gene(gene.symbol, taxon_id=9606)
-                    if u_res and "accession" in u_res:
-                        acc = u_res["accession"]
-                        if acc not in gene.uniprot_ids:
-                            gene.uniprot_ids.append(acc)
-                except Exception as e:
-                    logger.debug(f"UniProt back-enrichment skipped: {e}")
+                    found = await self.uniprot.resolve_gene(gene.symbol, taxon_id=HUMAN_TAXON)
+                    # The UniProt gene field also matches synonyms: accept only the same symbol
+                    if found and (found["protein"].get("gene_symbol") or "").upper() == gene.symbol.upper():
+                        gene.uniprot_ids.append(found["accession"])
+                except UpstreamError as e:
+                    outages.append(e)
 
-            # 3. Reconcile Ensembl model if transcripts or genomic coordinates are missing
-            if (not gene.transcripts or not gene.location or not gene.location.start) and gene.ensembl_gene_id:
+            if gene.ensembl_gene_id and not (gene.transcripts and gene.location and gene.location.start):
                 try:
-                    ens_match = await self.ensembl.fetch_by_id(gene.ensembl_gene_id)
-                    if ens_match:
-                        if not gene.transcripts and ens_match.transcripts:
-                            gene.transcripts = ens_match.transcripts
-                        if (not gene.location or not gene.location.start) and ens_match.location:
-                            gene.location = ens_match.location
-                except Exception as e:
-                    logger.debug(f"Ensembl transcript back-enrichment skipped: {e}")
+                    model = await self.ensembl.fetch_by_id(gene.ensembl_gene_id)
+                    if model:
+                        gene.transcripts = gene.transcripts or model.transcripts
+                        if not gene.location or not gene.location.start:
+                            gene.location = model.location
+                        if not gene.transcripts:
+                            # Every Ensembl gene has a transcript; none means the compact fallback was used
+                            outages.append(UpstreamError(self.ensembl.name, "transcripts could not be retrieved"))
+                except UpstreamError as e:
+                    outages.append(e)
 
-        # 4. Mouse (taxon 10090): cross-enrich MGI and Ensembl IDs
-        elif gene.taxon_id == 10090:
-            if not gene.mgi_id and gene.ensembl_gene_id:
-                try:
-                    mgi_id = await self.ensembl.fetch_mgi_id(gene.ensembl_gene_id)
-                    if mgi_id:
-                        gene.mgi_id = mgi_id
-                except Exception as e:
-                    logger.debug(f"MGI cross-enrichment skipped: {e}")
-            elif not gene.ensembl_gene_id and gene.symbol:
-                try:
-                    ens_mouse = await self.ensembl.fetch_by_symbol(species="mus_musculus", symbol=gene.symbol)
-                    if ens_mouse and ens_mouse.ensembl_gene_id:
-                        gene.ensembl_gene_id = ens_mouse.ensembl_gene_id
-                        if ens_mouse.transcripts and not gene.transcripts:
-                            gene.transcripts = ens_mouse.transcripts
-                except Exception as e:
-                    logger.debug(f"Mouse Ensembl enrichment skipped: {e}")
+        elif gene.taxon_id == MOUSE_TAXON:
+            try:
+                if not gene.ensembl_gene_id:
+                    model = await self.ensembl.fetch_by_symbol(species="mus_musculus", symbol=gene.symbol)
+                    if model:
+                        gene.ensembl_gene_id = model.ensembl_gene_id
+                        gene.transcripts = gene.transcripts or model.transcripts
+                        gene.location = gene.location or model.location
+                if not gene.mgi_id and gene.ensembl_gene_id:
+                    gene.mgi_id = await self.ensembl.fetch_mgi_id(gene.ensembl_gene_id)
+            except UpstreamError as e:
+                outages.append(e)
 
+        return outages
+
+    async def _complete(
+        self,
+        query: str,
+        taxon_id: int,
+        match_status: str,
+        confidence: float,
+        gene: GeneEntity,
+        reasons: List[MatchReason],
+        context: Optional[ResolutionContext],
+        outages: List[UpstreamError],
+    ) -> ResolutionResult:
+        """Enrich a matched gene, score it, and cache the result if nothing was missing."""
+        missing = await self._enrich_entity(gene)
+        final_confidence = self._apply_context_clues(gene, context, confidence, reasons)
+
+        if gene.taxon_id != taxon_id:
+            reasons.append(
+                MatchReason(
+                    source="BioContext",
+                    rule="taxon_mismatch",
+                    confidence=final_confidence,
+                    details=f"Identifier '{query}' belongs to taxon {gene.taxon_id} ({gene.species}), not the requested taxon {taxon_id}"
+                )
+            )
+        for rule, errors in ((RULE_UPSTREAM_UNAVAILABLE, outages), (RULE_ENRICHMENT_INCOMPLETE, missing)):
+            reasons.extend(MatchReason(source=e.source, rule=rule, confidence=0.0, details=e.detail) for e in errors)
+
+        result = ResolutionResult(
+            query=query,
+            match_status=match_status,
+            confidence_score=final_confidence,
+            resolved_entity=gene,
+            match_reasons=reasons
+        )
+        # A result produced while a source was down must not outlive the outage
+        if not context and not outages and not missing:
+            self.cache.set("resolver", self._cache_key(query, taxon_id), result.model_dump())
+        return result
+
+    @staticmethod
+    def _cache_key(query: str, taxon_id: int) -> str:
+        # v2: v1 entries may hold cross-species matches or incomplete entities
+        return f"res:v2:{query}:{taxon_id}"
+
+    async def _gene_from_protein(self, protein: ProteinEntity) -> GeneEntity:
+        """Map a UniProt entry to its gene within the protein's own species."""
+        symbol = protein.gene_symbol
+        gene = None
+        if protein.taxon_id == HUMAN_TAXON:
+            gene = await self.hgnc.fetch_by_symbol(symbol)
+        else:
+            found = await self.ncbi.resolve_gene(symbol, taxon_id=protein.taxon_id)
+            if found and found["entity"].taxon_id == protein.taxon_id:
+                # UniProt may use a synonym of the official symbol (mouse Tp53 vs Trp53)
+                names = {n.upper() for n in (found["entity"].symbol, *found["entity"].synonyms)}
+                if symbol.upper() in names:
+                    gene = found["entity"]
+        if gene is None:
+            gene = GeneEntity(symbol=symbol, taxon_id=protein.taxon_id, species=protein.species)
+        if protein.accession not in gene.uniprot_ids:
+            gene.uniprot_ids.append(protein.accession)
         return gene
 
     async def resolve(
         self, query: str, taxon_id: int = 9606, context: Optional[ResolutionContext] = None
     ) -> ResolutionResult:
+        """Resolve a gene query to one canonical entity.
+
+        Sources that do not answer are listed in match_reasons with the rule
+        'upstream_unavailable' or 'enrichment_incomplete'. An 'unresolved' result
+        carrying such an entry means "could not check", not "does not exist".
+        """
         query_clean = query.strip()
         reasons: List[MatchReason] = []
+        outages: List[UpstreamError] = []
 
         # Top-level resolution cache (if no context clues supplied)
-        cache_key = f"res:{query_clean}:{taxon_id}"
         if not context:
-            cached_res = self.cache.get("resolver", cache_key)
+            cached_res = self.cache.get("resolver", self._cache_key(query_clean, taxon_id))
             if cached_res:
                 return ResolutionResult(**cached_res)
 
+        async def complete(match_status: str, confidence: float, gene: GeneEntity) -> ResolutionResult:
+            return await self._complete(
+                query_clean, taxon_id, match_status, confidence, gene, reasons, context, outages
+            )
+
         # 1. Primary Authority for Human: HGNC
-        if taxon_id == 9606 and not query_clean.isdigit():
-            hgnc_res = await self.hgnc.resolve_gene(query_clean, taxon_id=taxon_id)
+        if taxon_id == HUMAN_TAXON and not query_clean.isdigit():
+            try:
+                hgnc_res = await self.hgnc.resolve_gene(query_clean, taxon_id=taxon_id)
+            except UpstreamError as e:
+                outages.append(e)
+                hgnc_res = None
             if hgnc_res:
                 gene = hgnc_res["entity"]
                 rule = hgnc_res["rule"]
                 confidence = hgnc_res["confidence"]
-                
                 reasons.append(
                     MatchReason(
                         source="HGNC",
@@ -215,30 +302,18 @@ class EntityResolver:
                         details=f"Matched {rule} via HGNC REST API for symbol '{gene.symbol}'"
                     )
                 )
-
-                # Cross-reference with UniProt if uniprot_ids missing or to enrich
-                await self._enrich_entity(gene, query_source="hgnc")
-
-                # Apply context clues scoring adjustments if hints provided
-                final_confidence = self._apply_context_clues(gene, context, confidence, reasons)
-                match_status = "exact" if rule == "exact_symbol" else "alias"
-                if final_confidence < 0.60:
-                    match_status = "ambiguous"
-
-                out = ResolutionResult(
-                    query=query_clean,
-                    match_status=match_status,
-                    confidence_score=final_confidence,
-                    resolved_entity=gene,
-                    match_reasons=reasons
-                )
-                if not context:
-                    self.cache.set("resolver", cache_key, out.model_dump())
-                return out
+                result = await complete("exact" if rule == "exact_symbol" else "alias", confidence, gene)
+                if result.confidence_score < 0.60:
+                    result.match_status = "ambiguous"
+                return result
 
         # 2. Check direct MGI ID (e.g. MGI:98834 or MGI:xxxx)
         if query_clean.upper().startswith("MGI:"):
-            mgi_gene = await self.mgi.fetch_by_mgi_id(query_clean)
+            try:
+                mgi_gene = await self.mgi.fetch_by_mgi_id(query_clean)
+            except UpstreamError as e:
+                outages.append(e)
+                mgi_gene = None
             if mgi_gene:
                 reasons.append(
                     MatchReason(
@@ -248,22 +323,15 @@ class EntityResolver:
                         details=f"Direct MGI ID lookup matched '{query_clean}' to mouse symbol '{mgi_gene.symbol}'"
                     )
                 )
-                await self._enrich_entity(mgi_gene, query_source="mgi")
-                final_confidence = self._apply_context_clues(mgi_gene, context, 1.0, reasons)
-                out = ResolutionResult(
-                    query=query_clean,
-                    match_status="exact",
-                    confidence_score=final_confidence,
-                    resolved_entity=mgi_gene,
-                    match_reasons=reasons
-                )
-                if not context:
-                    self.cache.set("resolver", cache_key, out.model_dump())
-                return out
+                return await complete("exact", 1.0, mgi_gene)
 
         # 3. Check Ensembl Gene ID (e.g. ENSG... or ENSMUSG...)
         if query_clean.upper().startswith("ENS"):
-            ens_gene = await self.ensembl.fetch_by_id(query_clean)
+            try:
+                ens_gene = await self.ensembl.fetch_by_id(query_clean)
+            except UpstreamError as e:
+                outages.append(e)
+                ens_gene = None
             if ens_gene:
                 reasons.append(
                     MatchReason(
@@ -273,24 +341,15 @@ class EntityResolver:
                         details=f"Direct Ensembl Gene ID lookup matched '{query_clean}' to symbol '{ens_gene.symbol}'"
                     )
                 )
-                # Universal reconciliation & back-enrichment (HGNC, UniProt, MGI)
-                await self._enrich_entity(ens_gene, query_source="ensembl")
-
-                final_confidence = self._apply_context_clues(ens_gene, context, 1.0, reasons)
-                out = ResolutionResult(
-                    query=query_clean,
-                    match_status="exact",
-                    confidence_score=final_confidence,
-                    resolved_entity=ens_gene,
-                    match_reasons=reasons
-                )
-                if not context:
-                    self.cache.set("resolver", cache_key, out.model_dump())
-                return out
+                return await complete("exact", 1.0, ens_gene)
 
         # 4. If query is numeric (Entrez ID) and human (9606), check HGNC first (authoritative and no strict 3 req/s throttle)
-        if query_clean.isdigit() and taxon_id == 9606:
-            hgnc_entrez_gene = await self.hgnc.fetch_by_entrez_id(query_clean)
+        if query_clean.isdigit() and taxon_id == HUMAN_TAXON:
+            try:
+                hgnc_entrez_gene = await self.hgnc.fetch_by_entrez_id(query_clean)
+            except UpstreamError as e:
+                outages.append(e)
+                hgnc_entrez_gene = None
             if hgnc_entrez_gene:
                 reasons.append(
                     MatchReason(
@@ -300,106 +359,69 @@ class EntityResolver:
                         details=f"Matched Entrez Gene ID {query_clean} via HGNC to symbol '{hgnc_entrez_gene.symbol}'"
                     )
                 )
-                final_confidence = self._apply_context_clues(hgnc_entrez_gene, context, 1.0, reasons)
-                out = ResolutionResult(
-                    query=query_clean,
-                    match_status="exact",
-                    confidence_score=final_confidence,
-                    resolved_entity=hgnc_entrez_gene,
-                    match_reasons=reasons
-                )
-                if not context:
-                    self.cache.set("resolver", cache_key, out.model_dump())
-                return out
+                return await complete("exact", 1.0, hgnc_entrez_gene)
 
         # 5. Check Entrez Gene ID lookup or cross-species / fallback via NCBI
-        ncbi_res = await self.ncbi.resolve_gene(query_clean, taxon_id=taxon_id)
+        try:
+            ncbi_res = await self.ncbi.resolve_gene(query_clean, taxon_id=taxon_id)
+        except UpstreamError as e:
+            outages.append(e)
+            ncbi_res = None
         if ncbi_res:
             ncbi_gene = ncbi_res["entity"]
-            rule = ncbi_res["rule"]
             confidence = ncbi_res["confidence"]
             reasons.append(
                 MatchReason(
                     source="NCBI",
-                    rule=rule,
+                    rule=ncbi_res["rule"],
                     confidence=confidence,
                     details=f"Resolved via NCBI Entrez Gene (ID: {ncbi_gene.ncbi_gene_id})"
                 )
             )
 
-            # If human, try to enrich with HGNC data (symbol, ensembl, location)
-            if taxon_id == 9606 and ncbi_gene.symbol:
-                hgnc_gene = await self.hgnc.fetch_by_symbol(ncbi_gene.symbol)
-                if hgnc_gene:
-                    if not hgnc_gene.ncbi_gene_id:
-                        hgnc_gene.ncbi_gene_id = ncbi_gene.ncbi_gene_id
-                    out = ResolutionResult(
-                        query=query_clean,
-                        match_status="exact" if query_clean.isdigit() else "ncbi_matched",
-                        confidence_score=confidence,
-                        resolved_entity=hgnc_gene,
-                        match_reasons=reasons
-                    )
-                    if not context:
-                        self.cache.set("resolver", cache_key, out.model_dump())
-                    return out
+            # Prefer the HGNC record for human genes. Entrez IDs are unique across species while
+            # symbols are not (mouse Brca1 vs human BRCA1), so the taxon and the ID must agree.
+            if ncbi_gene.taxon_id == HUMAN_TAXON and ncbi_gene.symbol:
+                try:
+                    hgnc_gene = await self.hgnc.fetch_by_symbol(ncbi_gene.symbol)
+                except UpstreamError as e:
+                    outages.append(e)
+                    hgnc_gene = None
+                if hgnc_gene and hgnc_gene.ncbi_gene_id in (None, ncbi_gene.ncbi_gene_id):
+                    hgnc_gene.ncbi_gene_id = ncbi_gene.ncbi_gene_id
+                    ncbi_gene = hgnc_gene
 
-            # If mouse (10090), check Ensembl to enrich MGI ID and transcripts
-            if taxon_id == 10090 and ncbi_gene.symbol:
-                ens_mouse = await self.ensembl.fetch_by_symbol(species="mus_musculus", symbol=ncbi_gene.symbol)
-                if ens_mouse:
-                    if ens_mouse.ensembl_gene_id:
-                        ncbi_gene.ensembl_gene_id = ens_mouse.ensembl_gene_id
-                        mgi_id = await self.ensembl.fetch_mgi_id(ens_mouse.ensembl_gene_id)
-                        if mgi_id:
-                            ncbi_gene.mgi_id = mgi_id
-                    if ens_mouse.transcripts:
-                        ncbi_gene.transcripts = ens_mouse.transcripts
-
-            out = ResolutionResult(
-                query=query_clean,
-                match_status="exact" if query_clean.isdigit() else "ncbi_matched",
-                confidence_score=confidence,
-                resolved_entity=ncbi_gene,
-                match_reasons=reasons
-            )
-            if not context:
-                self.cache.set("resolver", cache_key, out.model_dump())
-            return out
+            return await complete("exact" if query_clean.isdigit() else "ncbi_matched", confidence, ncbi_gene)
 
         # 6. Check UniProt directly (accession lookup e.g. P04637)
-        uniprot_protein = await self.uniprot.fetch_by_accession(query_clean)
-        if uniprot_protein and uniprot_protein.gene_symbol:
-            reasons.append(
-                MatchReason(
-                    source="UniProt",
-                    rule="accession_lookup",
-                    confidence=0.95,
-                    details=f"UniProt accession {uniprot_protein.accession} maps to gene {uniprot_protein.gene_symbol}"
-                )
-            )
-            # Resolve gene symbol back to HGNC
-            gene = await self.hgnc.fetch_by_symbol(uniprot_protein.gene_symbol)
+        if UNIPROT_ACCESSION.fullmatch(query_clean):
+            try:
+                protein = await self.uniprot.fetch_by_accession(query_clean)
+                gene = await self._gene_from_protein(protein) if protein and protein.gene_symbol else None
+            except UpstreamError as e:
+                outages.append(e)
+                gene = None
             if gene:
-                if uniprot_protein.accession not in gene.uniprot_ids:
-                    gene.uniprot_ids.append(uniprot_protein.accession)
-                await self._enrich_entity(gene, query_source="uniprot")
-                out = ResolutionResult(
-                    query=query_clean,
-                    match_status="exact",
-                    confidence_score=0.95,
-                    resolved_entity=gene,
-                    match_reasons=reasons
+                reasons.append(
+                    MatchReason(
+                        source="UniProt",
+                        rule="accession_lookup",
+                        confidence=0.95,
+                        details=f"UniProt accession {protein.accession} maps to gene {gene.symbol}"
+                    )
                 )
-                if not context:
-                    self.cache.set("resolver", cache_key, out.model_dump())
-                return out
+                return await complete("exact", 0.95, gene)
 
-        # 5. Fuzzy Match Engine: Check for common typos (e.g. TP54 -> TP53, BRCA -> BRCA1)
-        if taxon_id == 9606 and len(query_clean) >= 3 and not query_clean.isdigit():
-            fuzzy_matches = await self.hgnc.search_fuzzy(
-                query_clean, max_distance=ScoringConfig.FUZZY_MAX_DISTANCE
-            )
+        # 7. Fuzzy Match Engine: Check for common typos (e.g. TP54 -> TP53, BRCA -> BRCA1).
+        # Skipped during an outage: the exact match may exist in the source that did not answer.
+        if taxon_id == HUMAN_TAXON and len(query_clean) >= 3 and not query_clean.isdigit() and not outages:
+            try:
+                fuzzy_matches = await self.hgnc.search_fuzzy(
+                    query_clean, max_distance=ScoringConfig.FUZZY_MAX_DISTANCE
+                )
+            except UpstreamError as e:
+                outages.append(e)
+                fuzzy_matches = []
             if fuzzy_matches:
                 best_match = fuzzy_matches[0]
                 reasons.append(
@@ -410,8 +432,13 @@ class EntityResolver:
                         details=f"Approximate typo match resolved query '{query_clean}' to candidate '{best_match.symbol}'"
                     )
                 )
+                missing = await self._enrich_entity(best_match)
                 final_confidence = self._apply_context_clues(
                     best_match, context, ScoringConfig.FUZZY_MATCH_CONFIDENCE, reasons
+                )
+                reasons.extend(
+                    MatchReason(source=e.source, rule=RULE_ENRICHMENT_INCOMPLETE, confidence=0.0, details=e.detail)
+                    for e in missing
                 )
                 return ResolutionResult(
                     query=query_clean,
@@ -422,20 +449,41 @@ class EntityResolver:
                     match_reasons=reasons
                 )
 
+        details = f"No matching authoritative entity found for query '{query_clean}'"
+        if outages:
+            details += "; at least one source did not answer, so the entity may still exist"
         return ResolutionResult(
             query=query_clean,
             match_status="unresolved",
             confidence_score=0.0,
             resolved_entity=None,
             match_reasons=[
-                MatchReason(
-                    source="BioContext",
-                    rule="no_match",
-                    confidence=0.0,
-                    details=f"No matching authoritative entity found for query '{query_clean}'"
-                )
+                MatchReason(source="BioContext", rule="no_match", confidence=0.0, details=details),
+                *(
+                    MatchReason(source=e.source, rule=RULE_UPSTREAM_UNAVAILABLE, confidence=0.0, details=e.detail)
+                    for e in outages
+                ),
             ]
         )
+
+    async def _uniprot_accession_for(self, query: str, taxon_id: int) -> Optional[str]:
+        """Map a gene query or UniProt accession to a UniProt accession.
+
+        Raises UpstreamError if the mapping is unknown because a source did not answer.
+        """
+        if UNIPROT_ACCESSION.fullmatch(query):
+            protein = await self.uniprot.fetch_by_accession(query)
+            if protein:
+                return protein.accession
+
+        res = await self.resolve(query, taxon_id=taxon_id)
+        raise_if_unavailable(res)
+        if res.resolved_entity and res.resolved_entity.uniprot_ids:
+            return res.resolved_entity.uniprot_ids[0]
+        for reason in outage_reasons(res):
+            if reason.source in (self.hgnc.name, self.uniprot.name):
+                raise UpstreamError(reason.source, reason.details or "no details")
+        return None
 
     async def annotate_gene(
         self,
@@ -449,30 +497,7 @@ class EntityResolver:
         Resolves the gene to an authoritative UniProt accession first, then queries QuickGO.
         """
         clean_q = query.strip()
-        uniprot_acc: Optional[str] = None
-
-        # 1. If query is already a UniProt accession (e.g. P04637)
-        if len(clean_q) in (6, 10) and (clean_q[0].isalpha() and clean_q[-1].isalnum()):
-            protein = await self.uniprot.fetch_by_accession(clean_q)
-            if protein:
-                uniprot_acc = protein.accession
-
-        # 2. If not an accession, resolve via EntityResolver
-        if not uniprot_acc:
-            res = await self.resolve(clean_q, taxon_id=taxon_id)
-            if res and res.resolved_entity:
-                entity = res.resolved_entity
-                if entity.uniprot_ids:
-                    uniprot_acc = entity.uniprot_ids[0]
-
-        # 3. Fallback: try UniProt adapter resolution directly
-        if not uniprot_acc:
-            u_res = await self.uniprot.resolve_gene(clean_q, taxon_id=taxon_id)
-            if u_res and "entity" in u_res:
-                ent = u_res["entity"]
-                if hasattr(ent, "uniprot_ids") and ent.uniprot_ids:
-                    uniprot_acc = ent.uniprot_ids[0]
-
+        uniprot_acc = await self._uniprot_accession_for(clean_q, taxon_id)
         if not uniprot_acc:
             logger.warning("Could not map gene query '%s' to a UniProt accession for GO annotations", clean_q)
             return None
@@ -526,30 +551,7 @@ class EntityResolver:
         Resolves gene to a UniProt accession first, then queries Reactome Content Service.
         """
         clean_q = query.strip()
-        uniprot_acc: Optional[str] = None
-
-        # 1. If query is already a UniProt accession (e.g. P04637)
-        if len(clean_q) in (6, 10) and (clean_q[0].isalpha() and clean_q[-1].isalnum()):
-            protein = await self.uniprot.fetch_by_accession(clean_q)
-            if protein:
-                uniprot_acc = protein.accession
-
-        # 2. If not an accession, resolve via EntityResolver
-        if not uniprot_acc:
-            res = await self.resolve(clean_q, taxon_id=taxon_id)
-            if res and res.resolved_entity:
-                entity = res.resolved_entity
-                if entity.uniprot_ids:
-                    uniprot_acc = entity.uniprot_ids[0]
-
-        # 3. Fallback: try UniProt adapter directly
-        if not uniprot_acc:
-            u_res = await self.uniprot.resolve_gene(clean_q, taxon_id=taxon_id)
-            if u_res and "entity" in u_res:
-                ent = u_res["entity"]
-                if hasattr(ent, "uniprot_ids") and ent.uniprot_ids:
-                    uniprot_acc = ent.uniprot_ids[0]
-
+        uniprot_acc = await self._uniprot_accession_for(clean_q, taxon_id)
         if not uniprot_acc:
             logger.warning("Could not map gene query '%s' to a UniProt accession for pathway mapping", clean_q)
             return None
@@ -580,9 +582,6 @@ class EntityResolver:
 
         Designed to process high-throughput gene lists (e.g. differential expression results).
         """
-        import asyncio
-        import time
-
         clean_queries = [q.strip() for q in queries if q and q.strip()]
         if not clean_queries:
             return BatchResolutionSummary(
@@ -662,9 +661,13 @@ class EntityResolver:
         else:
             # Resolve gene entity to acquire authoritative Ensembl Gene ID
             res = await self.resolve(clean_q)
-            if res and res.resolved_entity:
+            raise_if_unavailable(res)
+            if res.resolved_entity:
                 ensembl_id = res.resolved_entity.ensembl_gene_id
                 symbol = res.resolved_entity.symbol
+                if not ensembl_id:
+                    for reason in outage_reasons(res):
+                        raise UpstreamError(reason.source, reason.details or "no details")
 
         if not ensembl_id:
             logger.warning("Could not map gene query '%s' to an Ensembl Gene ID for Open Targets", clean_q)

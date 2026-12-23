@@ -2,10 +2,12 @@
 
 from typing import List, Optional
 
+from biocontext._version import __version__
+from biocontext.base import UpstreamError
 from biocontext.graph.builder import KnowledgeGraphBuilder
 from biocontext.graph.models import NodeType, SubGraphContext, TraversalResult
 from biocontext.graph.traversal import TraversalEngine
-from biocontext.resolver import EntityResolver
+from biocontext.resolver import EntityResolver, raise_if_unavailable
 from biocontext.schemas import (
     BatchResolutionSummary,
     DiseaseEntity,
@@ -52,8 +54,12 @@ class BioContext:
         return await self.resolver.resolve(query=query, taxon_id=taxon_id, context=ctx)
 
     async def get_gene(self, query: str, taxon_id: int = 9606) -> Optional[GeneEntity]:
-        """Convenience helper to retrieve resolved canonical GeneEntity directly."""
+        """Retrieve the resolved canonical GeneEntity directly, or None if no gene matches.
+
+        Raises UpstreamError if the query could not be checked because a source did not answer.
+        """
         res = await self.resolve_gene(query, taxon_id=taxon_id)
+        raise_if_unavailable(res)
         return res.resolved_entity
 
     async def get_protein(self, accession: str) -> Optional[ProteinEntity]:
@@ -174,4 +180,6 @@ __all__ = [
     "PublicationEntity",
     "SubGraphContext",
     "TraversalResult",
+    "UpstreamError",
+    "__version__",
 ]
