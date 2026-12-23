@@ -155,6 +155,7 @@ class BatchResolutionSummary(BaseModel):
     """Aggregate summary statistics and results of a batch entity resolution run."""
     total_queries: int = Field(..., description="Total number of input queries submitted")
     resolved_count: int = Field(..., description="Number of queries successfully resolved (exact, alias, fuzzy)")
+    ambiguous_count: int = Field(0, description="Number of queries matching several genes with no clear winner; not counted as resolved")
     unresolved_count: int = Field(..., description="Number of queries unmapped or unresolved")
     success_rate: float = Field(..., ge=0.0, le=1.0, description="Proportion of successfully resolved queries")
     execution_time_seconds: float = Field(..., description="Elapsed wall-clock processing time")

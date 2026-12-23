@@ -53,6 +53,9 @@ Resolves any biological query (canonical symbol, historical alias, Entrez ID, Un
   - `chromosome` (str, optional): Chromosome clue for disambiguation.
   - `locus_type` (str, optional): Locus type clue (e.g. `"gene with protein product"`).
 - **Returns**: JSON `ResolutionResult` with confidence score and match reasons.
+- **Qualifier words**: `human`, `homo sapiens`, `mouse`, `mus musculus`, `gene` and `protein` at the start or end of the query are interpreted, e.g. `"p53 mouse"` resolves to `Trp53`. An organism named in the query takes precedence over `taxon_id`. The `query_interpreted` match reason states the interpretation. No other words are removed.
+- **Free text**: multi-word text that matches no symbol or alias exactly (e.g. `"breast cancer"`) is `unresolved`. Typo correction applies to single-word queries only.
+- **Shared human aliases**: when several genes in HGNC share an alias or previous symbol, up to 10 others are listed in `alternative_matches` with a `shared_alias` match reason. The status stays `alias` (0.85) if one gene stands out: it is the only one that had the text as a former official symbol, or the only one of the top-ranked genes whose name mentions it (`p21`). Otherwise the status is `ambiguous` (below 0.60) and `resolved_entity` is only the best candidate (`PSA`).
 
 ### `batch_resolve_genes(queries, taxon_id=9606, concurrency=5)`
 High-throughput concurrent resolution engine with rate-limiting and performance tracking.
@@ -60,7 +63,7 @@ High-throughput concurrent resolution engine with rate-limiting and performance 
   - `queries` (list[str]): List of gene identifiers or symbols.
   - `taxon_id` (int): NCBI taxonomy ID.
   - `concurrency` (int): Number of concurrent tasks (default `5`).
-- **Returns**: JSON `BatchResolutionSummary` (`total_queries`, `resolved_count`, `success_rate`, `execution_time_seconds`, and individual `results`).
+- **Returns**: JSON `BatchResolutionSummary` (`total_queries`, `resolved_count`, `ambiguous_count`, `unresolved_count`, `success_rate`, `execution_time_seconds`, and individual `results`). Ambiguous queries do not count as resolved.
 
 ### `get_protein(accession)`
 Fetches protein structural metadata, description, and sequence length from UniProtKB.
@@ -192,7 +195,7 @@ Start the server using: `biocontext api --port 8000 [--cors-origin "http://local
 
 ### Observability & Gaps
 - `SubGraphContext.layer_status` records the execution status of each subgraph layer (`ok`, `empty`, `skipped: <reason>`, or `failed: <reason>`).
-- `SubGraphContext.warnings` and `TraversalResult.warnings` transparently list any upstream adapter failures or unresolved seeds.
+- `SubGraphContext.warnings` and `TraversalResult.warnings` transparently list any upstream adapter failures and ambiguous or unresolved seeds.
 
 ### Upstream Outages
 An empty result means the source has no data. A source that does not answer after retries is reported explicitly:
