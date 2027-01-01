@@ -5,6 +5,7 @@ import pytest
 from biocontext.server import (
     batch_resolve_genes,
     find_orthologs,
+    get_gene_summary,
     get_mouse_gene,
     get_protein_info,
     get_transcripts,
@@ -18,6 +19,14 @@ async def test_mcp_tool_resolve_gene():
     res = json.loads(res_str)
     assert res["match_status"] == "exact"
     assert res["resolved_entity"]["symbol"] == "TP53"
+
+
+@pytest.mark.asyncio
+async def test_mcp_tool_get_gene_summary():
+    res = json.loads(await get_gene_summary("HER2"))
+    assert (res["gene"]["symbol"], res["gene"]["ncbi_gene_id"], res["match_status"]) == ("ERBB2", "2064", "alias")
+    assert "receptor tyrosine kinase" in res["summary"]
+    assert res["provenance"][-1]["source_database"] == "MyGene.info"
 
 
 @pytest.mark.asyncio

@@ -134,6 +134,14 @@ async def _dispatch(args: argparse.Namespace) -> int:
         print(summary.model_dump_json(indent=2))
         return 0
 
+    elif args.command == "gene-info":
+        described = await resolver.get_gene_summary(args.query, taxon_id=args.taxon)
+        if not described:
+            print(json.dumps({"status": "not_found", "query": args.query, "taxon_id": args.taxon}, indent=2))
+            return 1
+        print(described.model_dump_json(indent=2))
+        return 0
+
     elif args.command == "protein":
         protein = await resolver.uniprot.fetch_by_accession(args.accession)
         if not protein:
@@ -316,7 +324,7 @@ def main():
         target = ["tests/test_benchmark.py", "-v"] if args.command == "bench" else ["tests/", "-v"]
         sys.exit(pytest.main(target))
     elif args.command in (
-        "resolve", "batch", "protein", "transcripts", "ortholog", "mouse",
+        "resolve", "batch", "gene-info", "protein", "transcripts", "ortholog", "mouse",
         "annotate", "go", "pathway", "pathway-info", "disease", "targets",
         "literature", "paper", "graph", "traverse", "cache"
     ):

@@ -59,6 +59,13 @@ HGNC_GENES.update({d["symbol"]: d for d in (
 )})
 MOUSE_BRCA1 = {"name": "Brca1", "description": "breast cancer 1, early onset",
                "organism": {"scientificname": "Mus musculus", "commonname": "house mouse", "taxid": 10090}}
+# The symbols differ from HGNC and MGI on purpose: MyGene.info must not decide the name
+MYGENE_RECORDS = {
+    "7157": {"_id": "7157", "taxid": 9606, "symbol": "P53X", "entrezgene": "7157", "summary": "fake human summary"},
+    "12189": {"_id": "12189", "taxid": 10090, "symbol": "P53X", "entrezgene": "12189", "summary": "fake mouse summary"},
+    "ENSG_KLK3": {"_id": "354", "taxid": 9606, "symbol": "KLK3", "entrezgene": "354", "summary": "fake KLK3 summary"},
+    "672": {"_id": "672", "taxid": 9606, "symbol": "BRCA1", "entrezgene": "672"},
+}
 
 
 class FakeUpstream:
@@ -120,6 +127,9 @@ class FakeUpstream:
             # Real records list accessions alphabetically, unreviewed entries first
             return 200, {"gene": {"geneSymbol": {"displayText": "Brca1"}, "crossReferences": [
                 {"name": "UniProtKB:A0A087WP26"}, {"name": "UniProtKB:P48754"}, {"name": "NCBI_Gene:12189"}]}}
+        if host == "mygene.info":
+            gene_id = path.rsplit("/", 1)[-1]
+            return (200, MYGENE_RECORDS[gene_id]) if gene_id in MYGENE_RECORDS else (404, {})
         if host == "rest.uniprot.org" and path.endswith("/search"):
             hit = "gene:Brca1)" in params["query"] and "10090" in params["query"]
             return 200, {"results": [{"primaryAccession": "P48754"}] if hit else []}
@@ -276,11 +286,74 @@ async def test_mcp_and_cli_report_upstream_error(resolver, upstream, monkeypatch
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("query,taxon_id,symbol,gene_id,summary", [
+    ("TP53", 9606, "TP53", "7157", "fake human summary"),
+    ("Brca1", 10090, "Brca1", "12189", "fake mouse summary"),
+    ("Brca1 mouse", 9606, "Brca1", "12189", "fake mouse summary"),
+])
+async def test_gene_summary_adds_the_description_to_the_resolved_gene(resolver, query, taxon_id, symbol, gene_id, summary):
+    result = await resolver.get_gene_summary(query, taxon_id=taxon_id)
+    assert (result.gene.symbol, result.gene.ncbi_gene_id, result.summary) == (symbol, gene_id, summary)
+    resolved = await resolver.resolve(query, taxon_id=taxon_id)
+    assert (result.match_status, result.match_reasons) == (resolved.match_status, resolved.match_reasons)
+    sources = [(p.source_database, p.source_id) for p in result.provenance]
+    assert sources == [(p.source_database, p.source_id) for p in resolved.resolved_entity.provenance] + [
+        ("MyGene.info", gene_id)]
+
+
+@pytest.mark.asyncio
+async def test_gene_summary_keeps_an_ambiguous_match_visible(resolver):
+    result = await resolver.get_gene_summary("PSA")
+    assert result.match_status == "ambiguous" and result.confidence_score < 0.60
+    # This record has no NCBI Gene ID, so the Ensembl ID is used
+    assert (result.gene.symbol, result.summary) == ("KLK3", "fake KLK3 summary")
+    assert {g.symbol for g in result.alternative_matches} == {"NPEPPS", "PSAT1"}
+
+
+@pytest.mark.asyncio
+async def test_gene_summary_tells_missing_gene_missing_text_and_outage_apart(resolver, upstream, monkeypatch, capsys):
+    from biocontext import cli, server
+
+    monkeypatch.setattr(server, "resolver", resolver)
+    monkeypatch.setattr(cli, "EntityResolver", lambda: resolver)
+
+    async def ask(query):
+        answer = json.loads(await server.get_gene_summary(query))
+        code = await cli.run_cli_async(argparse.Namespace(command="gene-info", query=query, taxon=9606))
+        assert json.loads(capsys.readouterr().out) == answer
+        return answer, code
+
+    answer, code = await ask("BRCA1")
+    assert (answer["gene"]["symbol"], answer["summary"], code) == ("BRCA1", None, 0)
+    answer, code = await ask('NOT"AGENE')
+    assert (answer, code) == ({"status": "not_found", "query": 'NOT"AGENE', "taxon_id": 9606}, 1)
+
+    upstream.down = {"mygene.info"}
+    answer, code = await ask("TP53")
+    assert (answer["status"], answer["source"], code) == ("upstream_error", "MyGene.info", 3)
+    upstream.down = {"*"}
+    answer, code = await ask("EGFR")
+    assert (answer["status"], answer["source"], code) == ("upstream_error", "HGNC", 3)
+
+
+def test_gene_info_command_is_reachable(resolver, monkeypatch, capsys):
+    from biocontext import cli
+
+    monkeypatch.setattr(cli, "EntityResolver", lambda: resolver)
+    monkeypatch.setattr("sys.argv", ["biocontext", "gene-info", "Brca1", "--taxon", "10090"])
+    with pytest.raises(SystemExit) as stopped:
+        cli.main()
+    assert stopped.value.code == 0
+    assert json.loads(capsys.readouterr().out)["summary"] == "fake mouse summary"
+
+
+@pytest.mark.asyncio
 async def test_mcp_tool_schemas_keep_their_parameters():
     from biocontext.server import mcp
 
     tools = {t.name: t for t in await mcp.list_tools()}
-    assert len(tools) == 16
+    assert len(tools) == 17
+    assert set(tools["get_gene_summary"].model_dump(by_alias=True)["inputSchema"]["properties"]) == {"query", "taxon_id"}
     schema = tools["resolve_gene"].model_dump(by_alias=True)["inputSchema"]
     assert set(schema["properties"]) == {"query", "taxon_id", "chromosome", "locus_type"}
 
