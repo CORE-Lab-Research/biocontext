@@ -119,6 +119,29 @@ class ResolutionResult(BaseModel):
     match_reasons: List[MatchReason] = Field(default_factory=list, description="Audit trail of resolution logic")
 
 
+class GeneReference(BaseModel):
+    """Name and identifiers of a gene, without transcripts and other details."""
+    symbol: str = Field(..., description="Approved primary gene symbol (e.g. TP53)")
+    name: Optional[str] = Field(None, description="Full descriptive gene name")
+    taxon_id: int = Field(..., description="NCBI Taxonomy ID")
+    species: str = Field(..., description="Species scientific name")
+    hgnc_id: Optional[str] = Field(None, description="HGNC ID (e.g. HGNC:11998)")
+    ncbi_gene_id: Optional[str] = Field(None, description="NCBI/Entrez Gene ID (e.g. 7157)")
+    ensembl_gene_id: Optional[str] = Field(None, description="Ensembl Gene ID (e.g. ENSG00000141510)")
+
+
+class GeneSummary(BaseModel):
+    """Description of what a gene does, and how the query was matched to the gene."""
+    query: str = Field(..., description="Raw input query")
+    match_status: str = Field(..., description="How the query matched, as in ResolutionResult. If 'ambiguous', gene is only the best guess")
+    confidence_score: float = Field(..., ge=0.0, le=1.0, description="Overall match confidence score")
+    gene: GeneReference = Field(..., description="The gene described")
+    summary: Optional[str] = Field(None, description="Description of the gene and its function, usually written by RefSeq. Empty if there is none")
+    alternative_matches: List[GeneReference] = Field(default_factory=list, description="Other genes the query could mean")
+    match_reasons: List[MatchReason] = Field(default_factory=list, description="Audit trail of resolution logic")
+    provenance: List[SourceProvenance] = Field(default_factory=list, description="Sources the data was taken from, one entry per source record")
+
+
 class GOAnnotation(BaseModel):
     """Single Gene Ontology annotation associating an entity with a GO term."""
     go_id: str = Field(..., description="Gene Ontology identifier (e.g. 'GO:0006915')")

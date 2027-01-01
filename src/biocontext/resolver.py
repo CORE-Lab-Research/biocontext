@@ -26,6 +26,8 @@ from biocontext.schemas import (
     FunctionalAnnotation,
     GOAnnotation,
     GeneEntity,
+    GeneReference,
+    GeneSummary,
     LiteratureContext,
     MatchReason,
     PathwayContext,
@@ -621,6 +623,41 @@ class EntityResolver:
             if reason.source in (self.hgnc.name, self.mgi.name, self.uniprot.name):
                 raise UpstreamError(reason.source, reason.details or "no details")
         return None
+
+    async def get_gene_summary(self, query: str, taxon_id: int = 9606) -> Optional[GeneSummary]:
+        """Describe what a gene does, in the words of MyGene.info (usually RefSeq).
+
+        The query is resolved as in resolve(), which decides the gene and its identifiers;
+        MyGene.info only adds the description. summary is None if the gene has none.
+
+        Returns None if the query matches no gene. Raises UpstreamError if that, or the
+        description, is unknown because a source did not answer.
+        """
+        res = await self.resolve(query, taxon_id=taxon_id)
+        raise_if_unavailable(res)
+        gene = res.resolved_entity
+        if not gene:
+            return None
+
+        gene_id = gene.ncbi_gene_id or gene.ensembl_gene_id
+        if not gene_id:
+            for reason in outage_reasons(res):
+                raise UpstreamError(reason.source, reason.details or "no details")
+        record = await self.mygene.fetch_by_id(gene_id) if gene_id else None
+
+        def reference(entity: GeneEntity) -> GeneReference:
+            return GeneReference(**entity.model_dump(include=set(GeneReference.model_fields)))
+
+        return GeneSummary(
+            query=res.query,
+            match_status=res.match_status,
+            confidence_score=res.confidence_score,
+            gene=reference(gene),
+            summary=record.summary if record else None,
+            alternative_matches=[reference(g) for g in res.alternative_matches],
+            match_reasons=res.match_reasons,
+            provenance=merge_provenance(gene.provenance, record.provenance if record else []),
+        )
 
     async def annotate_gene(
         self,

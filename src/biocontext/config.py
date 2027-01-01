@@ -110,6 +110,14 @@ CLI_COMMANDS_REGISTRY: List[Dict[str, Any]] = [
         ]
     },
     {
+        "name": "gene-info",
+        "help": "Describe what a gene does in a short text (RefSeq via MyGene.info)",
+        "arguments": [
+            {"flags": ["query"], "help": "Gene symbol, alias, or identifier (e.g. TP53, HER2, 7157)"},
+            {"flags": ["--taxon"], "type": int, "default": 9606, "help": "NCBI Taxonomy ID (default: 9606 for human)"}
+        ]
+    },
+    {
         "name": "protein",
         "help": "Fetch UniProt protein metadata by accession",
         "arguments": [

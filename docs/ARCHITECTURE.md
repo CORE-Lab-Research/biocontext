@@ -19,7 +19,7 @@ BioContext provides authoritative biological entity resolution and contextual in
 │                                                                        │
 │   • resolve_gene            • batch_resolve_genes    • get_protein     │
 │   • annotate_function       • get_go_term            • get_pathways    │
-│   • get_pathway_details     • get_mouse_gene                           │
+│   • get_pathway_details     • get_gene_summary       • get_mouse_gene  │
 └───────────────────────────────────┬────────────────────────────────────┘
                                     │
                                     ▼

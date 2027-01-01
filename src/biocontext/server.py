@@ -58,6 +58,28 @@ async def resolve_gene(
 
 @mcp.tool()
 @report_upstream_errors
+async def get_gene_summary(query: str, taxon_id: int = 9606) -> str:
+    """Describe what a gene does in a short text, usually written by RefSeq (via MyGene.info).
+
+    Much shorter than resolve_gene, which also returns all transcripts.
+
+    Args:
+        query: Gene symbol (e.g. TP53), alias (e.g. HER2, p53), or accession. May name the organism (e.g. 'p53 mouse').
+        taxon_id: NCBI Taxonomy ID (default: 9606 for human). An organism named in the query takes precedence.
+
+    Returns:
+        JSON string with the gene, its summary (null if it has none), and how the query was matched.
+        If match_status is 'ambiguous', several genes share the alias: the summary describes only the best guess and
+        alternative_matches lists the others, so ask which gene is meant instead of assuming.
+    """
+    result = await resolver.get_gene_summary(query, taxon_id=taxon_id)
+    if not result:
+        return json.dumps({"status": "not_found", "query": query, "taxon_id": taxon_id})
+    return result.model_dump_json(indent=2)
+
+
+@mcp.tool()
+@report_upstream_errors
 async def get_protein_info(accession: str) -> str:
     """Fetch structured protein details from UniProt by primary accession.
 

@@ -65,6 +65,13 @@ High-throughput concurrent resolution engine with rate-limiting and performance 
   - `concurrency` (int): Number of concurrent tasks (default `5`).
 - **Returns**: JSON `BatchResolutionSummary` (`total_queries`, `resolved_count`, `ambiguous_count`, `unresolved_count`, `success_rate`, `execution_time_seconds`, and individual `results`). Ambiguous queries do not count as resolved.
 
+### `get_gene_summary(query, taxon_id=9606)`
+Describes what a gene does in a short text, usually written by RefSeq, via MyGene.info. The answer is much shorter than that of `resolve_gene`, which also lists all transcripts.
+- **Arguments**: `query` (str) and `taxon_id` (int), interpreted as in `resolve_gene`.
+- **Returns**: JSON `GeneSummary` with `gene` (name and identifiers), `summary`, `match_status`, `confidence_score`, `alternative_matches` and `match_reasons`.
+- **Which gene**: decided by the same resolution as `resolve_gene`; MyGene.info only supplies the text. If `match_status` is `ambiguous`, the summary describes only the best candidate and `alternative_matches` lists the other genes.
+- **No text**: `summary` is `null` if the gene has no description. A query that matches no gene returns `{"status": "not_found", ...}`, and a source that does not answer returns `{"status": "upstream_error", ...}`.
+
 ### `get_protein(accession)`
 Fetches protein structural metadata, description, and sequence length from UniProtKB.
 - **Arguments**: `accession` (str, e.g. `"P04637"`).
@@ -136,8 +143,8 @@ async def main():
     print("Associated Diseases:", [(a.disease_name, a.score) for a in target_assocs.associations])
 
     # 6. Gene descriptions and name search (MyGene.info)
-    gene = await resolver.mygene.fetch_by_id("7157")
-    print("Summary:", gene.summary)
+    described = await resolver.get_gene_summary("HER2")
+    print(described.gene.symbol, described.match_status, described.summary)
     print("Genes named PSA:", [g.symbol for g in await resolver.mygene.search_by_name("PSA")])
 
 asyncio.run(main())
@@ -153,6 +160,7 @@ asyncio.run(main())
 | :--- | :--- | :--- |
 | `resolve` | `biocontext resolve <query> [--taxon INT]` | Resolve gene symbol, alias, or ID. |
 | `batch` | `biocontext batch [<queries>...] [-f FILE] [-o OUT.csv]` | High-throughput batch resolution. |
+| `gene-info` | `biocontext gene-info <query> [--taxon INT]` | Describe what a gene does in a short text. |
 | `annotate` | `biocontext annotate <query> [--aspect ASPECT] [-l INT]` | Fetch QuickGO annotations. |
 | `go` | `biocontext go <GO_ID>` | Inspect GO term metadata. |
 | `pathway` | `biocontext pathway <query> [-l INT]` | Retrieve Reactome pathways. |

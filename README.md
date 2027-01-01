@@ -120,7 +120,8 @@ biocontext mouse MGI:98834
 biocontext batch TP53 EGFR BRCA1 KRAS BRAF
 biocontext batch --file gene_list.csv --output results.csv --concurrency 8
 
-# 5. Functional Gene Ontology enrichment
+# 5. Gene description and Gene Ontology annotations
+biocontext gene-info TP53
 biocontext annotate TP53 --limit 5
 biocontext go GO:0006915
 
@@ -137,12 +138,13 @@ biocontext cache clear
 
 ## 🔌 Available MCP Tools
 
-When connected via MCP, BioContext exposes 16 production-ready biological, clinical & literature tools:
+When connected via MCP, BioContext exposes 17 production-ready biological, clinical & literature tools:
 
 | MCP Tool | Signature & Parameters | Description |
 | :--- | :--- | :--- |
 | `resolve_gene` | `query: str`, `taxon_id: int = 9606`, `chromosome: str = None`, `locus_type: str = None` | Resolves symbols, aliases, Entrez IDs, UniProt accessions, or MGI IDs with contextual scoring adjustments. |
 | `batch_resolve_genes` | `queries: list[str]`, `taxon_id: int = 9606`, `concurrency: int = 5` | High-throughput concurrent resolution engine with execution metrics. |
+| `get_gene_summary` | `query: str`, `taxon_id: int = 9606` | Describes what a gene does in a short text, usually written by RefSeq, via MyGene.info. |
 | `get_protein_info` | `accession: str` | Retrieves structured protein metadata from UniProtKB by primary accession (e.g. `P04637`). |
 | `annotate_function` | `query: str`, `taxon_id: int = 9606`, `aspect: str = None`, `limit: int = 10` | Fetches Gene Ontology terms with evidence codes from EMBL-EBI QuickGO. |
 | `get_go_term` | `go_id: str` | Inspects a specific Gene Ontology term definition and aspect. |
@@ -170,7 +172,7 @@ uv run pytest tests/test_benchmark.py -v
 ```
 
 * **Accuracy**: **100% Pass Rate** across 100 benchmark cases.
-* **Test Suite**: 201 offline tests and 241 tests against the live databases.
+* **Test Suite**: 207 offline tests and 242 tests against the live databases.
 * **Multi-Layer Pipeline**: End-to-end integration verified in `tests/test_e2e_pipeline.py` (Entity Disambiguation $\rightarrow$ QuickGO Functional Annotations $\rightarrow$ Reactome Pathways).
 
 ---
