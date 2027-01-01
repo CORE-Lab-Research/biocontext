@@ -146,7 +146,7 @@ When connected via MCP, BioContext exposes 17 production-ready biological, clini
 | `batch_resolve_genes` | `queries: list[str]`, `taxon_id: int = 9606`, `concurrency: int = 5` | High-throughput concurrent resolution engine with execution metrics. |
 | `get_gene_summary` | `query: str`, `taxon_id: int = 9606` | Describes what a gene does in a short text, usually written by RefSeq, via MyGene.info. |
 | `get_protein_info` | `accession: str` | Retrieves structured protein metadata from UniProtKB by primary accession (e.g. `P04637`). |
-| `annotate_function` | `query: str`, `taxon_id: int = 9606`, `aspect: str = None`, `limit: int = 10` | Fetches Gene Ontology terms with evidence codes from EMBL-EBI QuickGO. |
+| `annotate_function` | `query: str`, `taxon_id: int = 9606`, `aspect: str = None`, `limit: int = 25` | Fetches Gene Ontology terms with evidence codes from EMBL-EBI QuickGO. |
 | `get_go_term` | `go_id: str` | Inspects a specific Gene Ontology term definition and aspect. |
 | `get_pathways` | `query: str`, `taxon_id: int = 9606`, `species: str = "Homo sapiens"`, `limit: int = 10` | Maps genes/proteins to biological pathways via Reactome. |
 | `get_pathway_details`| `st_id: str` | Retrieves descriptive summary and metadata for a Reactome pathway. |
@@ -172,7 +172,7 @@ uv run pytest tests/test_benchmark.py -v
 ```
 
 * **Accuracy**: **100% Pass Rate** across 100 benchmark cases.
-* **Test Suite**: 221 offline tests and 242 tests against the live databases.
+* **Test Suite**: 235 offline tests and 242 tests against the live databases.
 * **Multi-Layer Pipeline**: End-to-end integration verified in `tests/test_e2e_pipeline.py` (Entity Disambiguation $\rightarrow$ QuickGO Functional Annotations $\rightarrow$ Reactome Pathways).
 
 ---

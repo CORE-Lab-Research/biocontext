@@ -154,7 +154,7 @@ CLI_COMMANDS_REGISTRY: List[Dict[str, Any]] = [
         "arguments": [
             {"flags": ["query"], "help": "Gene symbol or identifier (e.g. TP53, BRCA1)"},
             {"flags": ["--taxon"], "type": int, "default": 9606, "help": "NCBI Taxonomy ID (default: 9606 for human)"},
-            {"flags": ["--aspect"], "type": str, "default": None, "help": "Filter by aspect (molecular_function, biological_process, cellular_component)"},
+            {"flags": ["--aspect"], "type": str, "default": None, "help": "Filter by aspect: molecular_function (MF), biological_process (BP) or cellular_component (CC)"},
             {"flags": ["--limit"], "type": int, "default": 25, "help": "Max annotations per aspect (default: 25)"}
         ]
     },

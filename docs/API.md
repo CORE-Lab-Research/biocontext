@@ -77,12 +77,12 @@ Fetches protein structural metadata, description, and sequence length from UniPr
 - **Arguments**: `accession` (str, e.g. `"P04637"`).
 - **Returns**: JSON `ProteinEntity`.
 
-### `annotate_function(query, taxon_id=9606, aspect=None, limit=10)`
+### `annotate_function(query, taxon_id=9606, aspect=None, limit=25)`
 Fetches standardized Gene Ontology (GO) annotations (Molecular Function, Biological Process, Cellular Component) with evidence codes via EMBL-EBI QuickGO.
 - **Arguments**:
   - `query` (str): Gene query.
-  - `aspect` (str, optional): Filter by `"molecular_function"`, `"biological_process"`, or `"cellular_component"`.
-  - `limit` (int): Max terms per aspect (default `10`).
+  - `aspect` (str, optional): Filter by `"molecular_function"`, `"biological_process"`, or `"cellular_component"`. The abbreviations `MF`, `BP` and `CC` also work, and case does not matter. Any other value returns `{"error": ...}` with the valid values (CLI: exit code `2`, Python SDK: `ValueError`).
+  - `limit` (int): Max terms per aspect (default `25`).
 - **Returns**: JSON `FunctionalAnnotation`.
 
 ### `get_go_term(go_id)`
@@ -161,13 +161,13 @@ asyncio.run(main())
 | `resolve` | `biocontext resolve <query> [--taxon INT]` | Resolve gene symbol, alias, or ID. |
 | `batch` | `biocontext batch [<queries>...] [-f FILE] [-o OUT.csv]` | High-throughput batch resolution. |
 | `gene-info` | `biocontext gene-info <query> [--taxon INT]` | Describe what a gene does in a short text. |
-| `annotate` | `biocontext annotate <query> [--aspect ASPECT] [-l INT]` | Fetch QuickGO annotations. |
+| `annotate` | `biocontext annotate <query> [--aspect ASPECT] [--limit INT]` | Fetch QuickGO annotations. |
 | `go` | `biocontext go <GO_ID>` | Inspect GO term metadata. |
-| `pathway` | `biocontext pathway <query> [-l INT]` | Retrieve Reactome pathways. |
+| `pathway` | `biocontext pathway <query> [--limit INT]` | Retrieve Reactome pathways. |
 | `pathway-info` | `biocontext pathway-info <ST_ID>` | Retrieve Reactome pathway summation. |
-| `disease` | `biocontext disease <query> [-l INT]` | Resolve disease name or MONDO identifier. |
-| `targets` | `biocontext targets <gene> [-l INT]` | Retrieve Open Targets evidence-backed disease associations. |
-| `literature` | `biocontext literature <query> [-l INT]` | Search supporting peer-reviewed publications from Europe PMC / PubMed. |
+| `disease` | `biocontext disease <query> [--limit INT]` | Resolve disease name or MONDO identifier. |
+| `targets` | `biocontext targets <gene> [--limit INT]` | Retrieve Open Targets evidence-backed disease associations. |
+| `literature` | `biocontext literature <query> [--limit INT]` | Search supporting peer-reviewed publications from Europe PMC / PubMed. |
 | `paper` | `biocontext paper <identifier>` | Fetch detailed paper metadata and abstract by PMID, PMCID, or DOI. |
 | `graph` | `biocontext graph <query> [--taxon INT]` | Construct connected biological Knowledge Subgraph (PRD-21). |
 | `traverse` | `biocontext traverse <source> <target> [--target-type TYPE] [--max-hops INT] [--min-score FLOAT]` | Find and explain deterministic multi-hop reasoning paths (PRD-22). |

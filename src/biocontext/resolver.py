@@ -16,6 +16,7 @@ from biocontext.adapters import (
     ReactomeAdapter,
     UniProtAdapter,
 )
+from biocontext.adapters.gene_ontology import parse_aspect
 from biocontext.base import SQLiteCache, UpstreamError
 from biocontext.config import ScoringConfig
 from biocontext.logging import get_logger
@@ -707,7 +708,9 @@ class EntityResolver:
         """Fetch functional annotations (GO terms) for a gene query across MF, BP, and CC.
 
         Resolves the gene to an authoritative UniProt accession first, then queries QuickGO.
+        Raises ValueError if target_aspect is not one of the three GO aspects.
         """
+        target_aspect = parse_aspect(target_aspect)
         clean_q = query.strip()
         target = await self._protein_target(clean_q, taxon_id)
         if not target:

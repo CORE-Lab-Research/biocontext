@@ -4,6 +4,7 @@ import functools
 import json
 
 from mcp.server.mcpserver import MCPServer
+from biocontext.adapters.gene_ontology import parse_aspect
 from biocontext.base import UpstreamError
 from biocontext.resolver import MOUSE_TAXON, EntityResolver, other_species_reason, raise_if_unavailable
 from biocontext.schemas import ResolutionResult
@@ -206,13 +207,20 @@ async def annotate_function(
     Args:
         query: Gene symbol (e.g. 'TP53'), alias, or UniProt accession (e.g. 'P04637').
         taxon_id: NCBI Taxonomy ID (default: 9606 for human).
-        aspect: Optional filter: 'molecular_function', 'biological_process', or 'cellular_component'.
+        aspect: Optional filter: 'molecular_function' (or 'MF'), 'biological_process' ('BP'), or
+            'cellular_component' ('CC').
         limit: Maximum number of annotations per aspect (default: 25).
 
     Returns:
         JSON string containing the functional profile structured into MF, BP, and CC with evidence codes.
         The status is 'inapplicable' if the gene exists but has no known protein to look up.
+        On an invalid aspect, a JSON object with an 'error' field.
     """
+    try:
+        aspect = parse_aspect(aspect)
+    except ValueError as e:
+        return json.dumps({"error": str(e)})
+
     profile = await resolver.annotate_gene(
         query=query,
         taxon_id=taxon_id,
