@@ -5,8 +5,9 @@ import json
 
 from mcp.server.mcpserver import MCPServer
 from biocontext.base import UpstreamError
-from biocontext.resolver import EntityResolver, raise_if_unavailable
+from biocontext.resolver import MOUSE_TAXON, EntityResolver, other_species_reason, raise_if_unavailable
 from biocontext.schemas import ResolutionResult
+from biocontext.status import no_result, upstream_error
 
 # Initialize MCP Server (mcp >= 2.x)
 mcp = MCPServer("BioContext")
@@ -21,7 +22,7 @@ def report_upstream_errors(func):
         try:
             return await func(*args, **kwargs)
         except UpstreamError as e:
-            return json.dumps({"status": "upstream_error", "source": e.source, "error": str(e)}, indent=2)
+            return upstream_error(e)
 
     return wrapper
 
@@ -74,7 +75,7 @@ async def get_gene_summary(query: str, taxon_id: int = 9606) -> str:
     """
     result = await resolver.get_gene_summary(query, taxon_id=taxon_id)
     if not result:
-        return json.dumps({"status": "not_found", "query": query, "taxon_id": taxon_id})
+        return no_result(query=query, taxon_id=taxon_id)
     return result.model_dump_json(indent=2)
 
 
@@ -91,7 +92,7 @@ async def get_protein_info(accession: str) -> str:
     """
     protein = await resolver.uniprot.fetch_by_accession(accession)
     if not protein:
-        return '{"status": "not_found", "accession": "%s"}' % accession
+        return no_result(accession=accession)
     return protein.model_dump_json(indent=2)
 
 
@@ -135,7 +136,7 @@ async def get_transcripts(query: str, species: str = "homo_sapiens") -> str:
         gene = await resolver.ensembl.fetch_by_symbol(species=species, symbol=query_clean, expand=True)
 
     if not gene:
-        return '{"status": "not_found", "query": "%s", "species": "%s"}' % (query_clean, species)
+        return no_result(query=query_clean, species=species)
 
     return gene.model_dump_json(indent=2)
 
@@ -175,6 +176,7 @@ async def get_mouse_gene(query: str) -> str:
 
     Returns:
         JSON string containing the resolved mouse gene entity with MGI identifier.
+        The status is 'inapplicable' if the query identifies a gene of another species.
     """
     clean_q = query.strip()
     if clean_q.upper().startswith("MGI:"):
@@ -184,10 +186,11 @@ async def get_mouse_gene(query: str) -> str:
 
     res = await resolver.resolve(query=clean_q, taxon_id=10090)
     raise_if_unavailable(res)
-    if res.resolved_entity:
-        return res.resolved_entity.model_dump_json(indent=2)
+    gene = res.resolved_entity
+    if gene and gene.taxon_id == MOUSE_TAXON:
+        return gene.model_dump_json(indent=2)
 
-    return '{"status": "not_found", "query": "%s", "taxon_id": 10090}' % clean_q
+    return no_result(other_species_reason(gene), query=clean_q, taxon_id=MOUSE_TAXON)
 
 
 @mcp.tool()
@@ -208,6 +211,7 @@ async def annotate_function(
 
     Returns:
         JSON string containing the functional profile structured into MF, BP, and CC with evidence codes.
+        The status is 'inapplicable' if the gene exists but has no known protein to look up.
     """
     profile = await resolver.annotate_gene(
         query=query,
@@ -216,7 +220,8 @@ async def annotate_function(
         target_aspect=aspect
     )
     if not profile:
-        return '{"status": "not_found", "query": "%s", "taxon_id": %d}' % (query, taxon_id)
+        reason = await resolver.inapplicable_reason(query, resolver.go.name, taxon_id=taxon_id)
+        return no_result(reason, query=query, taxon_id=taxon_id)
 
     return profile.model_dump_json(indent=2)
 
@@ -234,7 +239,7 @@ async def get_go_term(go_id: str) -> str:
     """
     term = await resolver.go.fetch_term(go_id)
     if not term:
-        return '{"status": "not_found", "go_id": "%s"}' % go_id
+        return no_result(go_id=go_id)
 
     return json.dumps(term, indent=2)
 
@@ -257,6 +262,7 @@ async def get_pathways(
 
     Returns:
         JSON string containing the list of pathways with names, stable IDs, and Reactome links.
+        The status is 'inapplicable' if the gene exists but has no known protein to look up.
     """
     context = await resolver.get_pathways(
         query=query,
@@ -265,7 +271,8 @@ async def get_pathways(
         limit=limit
     )
     if not context:
-        return '{"status": "not_found", "query": "%s", "taxon_id": %d}' % (query, taxon_id)
+        reason = await resolver.inapplicable_reason(query, resolver.reactome.name, taxon_id=taxon_id)
+        return no_result(reason, query=query, taxon_id=taxon_id)
 
     return context.model_dump_json(indent=2)
 
@@ -283,7 +290,7 @@ async def get_pathway_details(st_id: str) -> str:
     """
     details = await resolver.reactome.fetch_pathway_details(st_id)
     if not details:
-        return '{"status": "not_found", "st_id": "%s"}' % st_id
+        return no_result(st_id=st_id)
 
     return json.dumps(details, indent=2)
 
@@ -315,10 +322,13 @@ async def get_target_diseases(gene: str, limit: int = 10) -> str:
 
     Returns:
         JSON string containing associated diseases, evidence scores (0.0-1.0), and datatype evidence breakdowns.
+        The status is 'inapplicable' for genes that Open Targets does not cover, such as mouse genes.
     """
     context = await resolver.get_target_diseases(gene_query=gene, limit=limit)
-    if not context:
-        return '{"status": "not_found", "gene": "%s"}' % gene
+    if not context or not context.associations:
+        reason = await resolver.inapplicable_reason(gene, resolver.opentargets.name)
+        if reason or not context:
+            return no_result(reason, gene=gene)
 
     return context.model_dump_json(indent=2)
 
@@ -352,7 +362,7 @@ async def get_publication_details(identifier: str) -> str:
     """
     pub = await resolver.get_publication_details(identifier=identifier)
     if not pub:
-        return '{"status": "not_found", "identifier": "%s"}' % identifier
+        return no_result(identifier=identifier)
 
     return pub.model_dump_json(indent=2)
 

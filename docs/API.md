@@ -212,6 +212,21 @@ Start the server using: `biocontext api --port 8000 [--cors-origin "http://local
 - `SubGraphContext.layer_status` records the execution status of each subgraph layer (`ok`, `empty`, `skipped: <reason>`, or `failed: <reason>`).
 - `SubGraphContext.warnings` and `TraversalResult.warnings` transparently list any upstream adapter failures and ambiguous or unresolved seeds.
 
+### No Result
+MCP tools and CLI commands that look up one gene, protein, term, pathway or paper answer with a status when there is nothing to return. The CLI exits with code `1`.
+
+| Status | Meaning |
+| :--- | :--- |
+| `not_found` | The query matches nothing. The query fields are repeated. |
+| `inapplicable` | The query matches a gene, but the question does not apply to it. `reason` explains why. |
+
+`inapplicable` is used when:
+- Open Targets is asked about a gene that is not human.
+- GO annotations or Reactome pathways are requested for a gene without a UniProt accession, such as the non-coding `MALAT1`. For species other than human and mouse, use the UniProt accession as the query, because BioContext does not look it up.
+- `get_mouse_gene` (CLI: `mouse`) receives an identifier of another species, such as the human Gene ID `7157`.
+
+Searches that return a list (`resolve_disease`, `find_orthologs`) return an empty list instead. In the Python SDK, methods return `None` or an empty result in both cases; `resolver.inapplicable_reason(query, source)` gives the reason, where `source` is `resolver.go.name`, `resolver.reactome.name` or `resolver.opentargets.name`.
+
 ### Upstream Outages
 An empty result means the source has no data. A source that does not answer after retries is reported explicitly:
 

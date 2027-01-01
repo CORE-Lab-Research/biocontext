@@ -11,9 +11,10 @@ from typing import List
 from biocontext.base import UpstreamError
 from biocontext.config import CLI_COMMANDS_REGISTRY
 from biocontext.logging import setup_logging
-from biocontext.resolver import EntityResolver, raise_if_unavailable
+from biocontext.resolver import MOUSE_TAXON, EntityResolver, other_species_reason, raise_if_unavailable
 from biocontext.schemas import ResolutionContext
 from biocontext.server import mcp
+from biocontext.status import no_result, upstream_error
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -48,7 +49,7 @@ async def run_cli_async(args: argparse.Namespace) -> int:
     try:
         return await _dispatch(args)
     except UpstreamError as e:
-        print(json.dumps({"status": "upstream_error", "source": e.source, "error": str(e)}, indent=2))
+        print(upstream_error(e))
         return 3
 
 
@@ -137,7 +138,7 @@ async def _dispatch(args: argparse.Namespace) -> int:
     elif args.command == "gene-info":
         described = await resolver.get_gene_summary(args.query, taxon_id=args.taxon)
         if not described:
-            print(json.dumps({"status": "not_found", "query": args.query, "taxon_id": args.taxon}, indent=2))
+            print(no_result(query=args.query, taxon_id=args.taxon))
             return 1
         print(described.model_dump_json(indent=2))
         return 0
@@ -145,7 +146,7 @@ async def _dispatch(args: argparse.Namespace) -> int:
     elif args.command == "protein":
         protein = await resolver.uniprot.fetch_by_accession(args.accession)
         if not protein:
-            print(json.dumps({"status": "not_found", "accession": args.accession}, indent=2))
+            print(no_result(accession=args.accession))
             return 1
         print(protein.model_dump_json(indent=2))
         return 0
@@ -158,7 +159,7 @@ async def _dispatch(args: argparse.Namespace) -> int:
             gene = await resolver.ensembl.fetch_by_symbol(species=args.species, symbol=query_clean, expand=True)
 
         if not gene:
-            print(json.dumps({"status": "not_found", "query": args.query, "species": args.species}, indent=2))
+            print(no_result(query=args.query, species=args.species))
             return 1
         print(gene.model_dump_json(indent=2))
         return 0
@@ -181,10 +182,11 @@ async def _dispatch(args: argparse.Namespace) -> int:
                 return 0
         res = await resolver.resolve(query=clean_q, taxon_id=10090)
         raise_if_unavailable(res)
-        if res.resolved_entity:
-            print(res.resolved_entity.model_dump_json(indent=2))
+        gene = res.resolved_entity
+        if gene and gene.taxon_id == MOUSE_TAXON:
+            print(gene.model_dump_json(indent=2))
             return 0
-        print(json.dumps({"status": "not_found", "query": clean_q, "taxon_id": 10090}, indent=2))
+        print(no_result(other_species_reason(gene), query=clean_q, taxon_id=MOUSE_TAXON))
         return 1
 
     elif args.command == "annotate":
@@ -195,7 +197,8 @@ async def _dispatch(args: argparse.Namespace) -> int:
             target_aspect=args.aspect
         )
         if not profile:
-            print(json.dumps({"status": "not_found", "query": args.query, "taxon_id": args.taxon}, indent=2))
+            reason = await resolver.inapplicable_reason(args.query, resolver.go.name, taxon_id=args.taxon)
+            print(no_result(reason, query=args.query, taxon_id=args.taxon))
             return 1
         print(profile.model_dump_json(indent=2))
         return 0
@@ -203,7 +206,7 @@ async def _dispatch(args: argparse.Namespace) -> int:
     elif args.command == "go":
         term = await resolver.go.fetch_term(args.go_id)
         if not term:
-            print(json.dumps({"status": "not_found", "go_id": args.go_id}, indent=2))
+            print(no_result(go_id=args.go_id))
             return 1
         print(json.dumps(term, indent=2))
         return 0
@@ -215,7 +218,8 @@ async def _dispatch(args: argparse.Namespace) -> int:
             limit=args.limit
         )
         if not context:
-            print(json.dumps({"status": "not_found", "query": args.query, "taxon_id": args.taxon}, indent=2))
+            reason = await resolver.inapplicable_reason(args.query, resolver.reactome.name, taxon_id=args.taxon)
+            print(no_result(reason, query=args.query, taxon_id=args.taxon))
             return 1
         print(context.model_dump_json(indent=2))
         return 0
@@ -223,7 +227,7 @@ async def _dispatch(args: argparse.Namespace) -> int:
     elif args.command == "pathway-info":
         details = await resolver.reactome.fetch_pathway_details(args.st_id)
         if not details:
-            print(json.dumps({"status": "not_found", "st_id": args.st_id}, indent=2))
+            print(no_result(st_id=args.st_id))
             return 1
         print(json.dumps(details, indent=2))
         return 0
@@ -235,9 +239,11 @@ async def _dispatch(args: argparse.Namespace) -> int:
 
     elif args.command == "targets":
         context = await resolver.get_target_diseases(gene_query=args.gene, limit=args.limit)
-        if not context:
-            print(json.dumps({"status": "not_found", "gene": args.gene}, indent=2))
-            return 1
+        if not context or not context.associations:
+            reason = await resolver.inapplicable_reason(args.gene, resolver.opentargets.name)
+            if reason or not context:
+                print(no_result(reason, gene=args.gene))
+                return 1
         print(context.model_dump_json(indent=2))
         return 0
 
@@ -249,7 +255,7 @@ async def _dispatch(args: argparse.Namespace) -> int:
     elif args.command == "paper":
         pub = await resolver.get_publication_details(identifier=args.identifier)
         if not pub:
-            print(json.dumps({"status": "not_found", "identifier": args.identifier}, indent=2))
+            print(no_result(identifier=args.identifier))
             return 1
         print(pub.model_dump_json(indent=2))
         return 0
