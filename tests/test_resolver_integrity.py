@@ -349,10 +349,16 @@ def ask(resolver, monkeypatch, capsys):
     monkeypatch.setattr(server, "resolver", resolver)
     monkeypatch.setattr(cli, "EntityResolver", lambda: resolver)
 
+    def without_times(answer):
+        # The two requests may be made in different seconds
+        sources = [{**p, "retrieved_at": None} for p in answer.get("provenance", [])]
+        return {**answer, "provenance": sources}
+
     async def run(tool, command, **args):
-        answer = json.loads(await getattr(server, tool)(*args.values()))
-        code = await cli.run_cli_async(argparse.Namespace(command=command, limit=5, aspect=None, taxon=9606, **args))
-        assert json.loads(capsys.readouterr().out) == answer
+        answer = json.loads(await getattr(server, tool)(**args))
+        defaults = {"limit": 5, "aspect": None, "taxon": 9606}
+        code = await cli.run_cli_async(argparse.Namespace(command=command, **{**defaults, **args}))
+        assert without_times(json.loads(capsys.readouterr().out)) == without_times(answer)
         return answer, code
 
     return run
@@ -404,6 +410,38 @@ async def test_gene_without_a_protein_is_inapplicable_to_protein_sources(ask, up
     answer, _ = await ask(tool, command, query="24842")
     assert answer["status"] == "inapplicable"
     assert "human and mouse genes only" in answer["reason"] and "none is known" not in answer["reason"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("aspect", ["foo", "F", "go:mf", "molecular_function,biological_process", 'a"b'])
+async def test_invalid_aspect_is_an_error_without_any_request(ask, resolver, upstream, aspect):
+    answer, code = await ask("annotate_function", "annotate", query="P48754", aspect=aspect)
+    assert answer == {"error": f"Invalid aspect '{aspect}'. Valid values: "
+                               "molecular_function, biological_process, cellular_component"}
+    assert code == 2
+    with pytest.raises(ValueError, match="Invalid aspect"):
+        await resolver.annotate_gene("P48754", target_aspect=aspect)
+    with pytest.raises(ValueError, match="Invalid aspect"):
+        await resolver.go.fetch_annotations("P48754", aspect=aspect)
+    assert upstream.calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("aspect,field", [
+    ("molecular_function", "molecular_functions"), ("MF", "molecular_functions"),
+    ("Biological Process", "biological_processes"), (" bp ", "biological_processes"),
+    ("CELLULAR_COMPONENT", "cellular_components"), ("cc", "cellular_components"),
+])
+async def test_aspect_may_be_abbreviated_and_in_any_case(ask, aspect, field):
+    answer, code = await ask("annotate_function", "annotate", query="P48754", aspect=aspect)
+    assert (len(answer[field]), answer["total_annotations"], code) == (1, 1, 0)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("aspect", [None, "", " "])
+async def test_no_aspect_means_all_aspects(ask, aspect):
+    answer, code = await ask("annotate_function", "annotate", query="P48754", aspect=aspect)
+    assert (answer["total_annotations"], code) == (3, 0)
 
 
 @pytest.mark.asyncio

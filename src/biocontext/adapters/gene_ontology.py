@@ -10,6 +10,23 @@ from biocontext.schemas import GOAnnotation
 
 logger = get_logger("adapters")
 
+GO_ASPECTS = {"mf": "molecular_function", "bp": "biological_process", "cc": "cellular_component"}
+
+
+def parse_aspect(aspect: Optional[str]) -> Optional[str]:
+    """Return the QuickGO name of an aspect, given by name or as MF, BP or CC in any case.
+
+    None or blank means all aspects. Raises ValueError for anything else: QuickGO answers an
+    unknown aspect with HTTP 400, which would look like a protein without annotations.
+    """
+    name = "_".join((aspect or "").lower().split())
+    if not name:
+        return None
+    name = GO_ASPECTS.get(name, name)
+    if name not in GO_ASPECTS.values():
+        raise ValueError(f"Invalid aspect '{aspect}'. Valid values: {', '.join(GO_ASPECTS.values())}")
+    return name
+
 
 class GeneOntologyAdapter(BaseBioAdapter):
     """Adapter for EMBL-EBI QuickGO REST API.
@@ -84,7 +101,10 @@ class GeneOntologyAdapter(BaseBioAdapter):
         aspect: Optional[str] = None,
         limit: int = 50
     ) -> List[GOAnnotation]:
-        """Fetch GO annotations associated with a UniProt accession or gene product ID."""
+        """Fetch GO annotations associated with a UniProt accession or gene product ID.
+
+        Raises ValueError if the aspect is not one of the three GO aspects.
+        """
         annotations, _ = await self.fetch_annotations_with_provenance(gene_product_id, taxon_id, aspect, limit)
         return annotations
 
@@ -96,6 +116,7 @@ class GeneOntologyAdapter(BaseBioAdapter):
         limit: int = 50
     ) -> Tuple[List[GOAnnotation], List[SourceProvenance]]:
         """Like fetch_annotations, but also return where the annotations come from."""
+        aspect = parse_aspect(aspect)
         clean_id = gene_product_id.strip()
         # Ensure ID format for QuickGO (e.g. UniProtKB:P04637 or just P04637)
         if clean_id.upper().startswith("UNIPROTKB:"):

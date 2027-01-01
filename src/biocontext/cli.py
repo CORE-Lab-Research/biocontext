@@ -8,6 +8,7 @@ import json
 import sys
 from typing import List
 
+from biocontext.adapters.gene_ontology import parse_aspect
 from biocontext.base import UpstreamError
 from biocontext.config import CLI_COMMANDS_REGISTRY
 from biocontext.logging import setup_logging
@@ -190,11 +191,16 @@ async def _dispatch(args: argparse.Namespace) -> int:
         return 1
 
     elif args.command == "annotate":
+        try:
+            aspect = parse_aspect(args.aspect)
+        except ValueError as e:
+            print(json.dumps({"error": str(e)}, indent=2))
+            return 2
         profile = await resolver.annotate_gene(
             query=args.query,
             taxon_id=args.taxon,
             max_terms_per_aspect=args.limit,
-            target_aspect=args.aspect
+            target_aspect=aspect
         )
         if not profile:
             reason = await resolver.inapplicable_reason(args.query, resolver.go.name, taxon_id=args.taxon)
