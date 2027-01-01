@@ -120,6 +120,13 @@ def raise_if_unavailable(result: ResolutionResult) -> None:
             raise UpstreamError(reason.source, reason.details or "no details")
 
 
+def other_species_reason(gene: Optional[GeneEntity]) -> Optional[str]:
+    """Explain that a query for a mouse gene matched a gene of another species."""
+    if gene is None or gene.taxon_id == MOUSE_TAXON:
+        return None
+    return f"The query matches {gene.symbol} ({gene.species}), which is not a mouse gene"
+
+
 class EntityResolver:
     """Multi-source biological entity resolution engine."""
 
@@ -658,6 +665,37 @@ class EntityResolver:
             match_reasons=res.match_reasons,
             provenance=merge_provenance(gene.provenance, record.provenance if record else []),
         )
+
+    async def inapplicable_reason(self, query: str, source: str, taxon_id: int = 9606) -> Optional[str]:
+        """Explain why a source cannot be searched for a gene that exists, or return None.
+
+        source is the name of the Gene Ontology, Reactome or Open Targets adapter. Use this after
+        an empty result to tell "no data" from "the question does not apply to this gene".
+
+        Raises UpstreamError if an identifier is missing because a source did not answer.
+        """
+        res = await self.resolve(query, taxon_id=taxon_id)
+        gene = res.resolved_entity
+        if not gene:
+            return None
+
+        label = f"{gene.symbol} ({gene.species})"
+        if source == self.opentargets.name:
+            if gene.taxon_id != HUMAN_TAXON:
+                return f"Open Targets covers human genes only, and the query matches {label}"
+            identifier, known = "Ensembl gene ID", gene.ensembl_gene_id
+        else:
+            identifier, known = "UniProt accession", gene.uniprot_ids
+        if known:
+            return None
+        for reason in outage_reasons(res):
+            raise UpstreamError(reason.source, reason.details or "no details")
+        if gene.taxon_id not in SPECIES_NAMES:
+            return (
+                f"{source} is searched by {identifier}, which BioContext looks up for human and mouse genes only. "
+                f"The query matches {label}; use its {identifier} as the query instead"
+            )
+        return f"{source} is searched by {identifier}, and none is known for {label}"
 
     async def annotate_gene(
         self,

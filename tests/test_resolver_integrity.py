@@ -14,7 +14,7 @@ import pytest
 from biocontext.base import SourceResponse, SQLiteCache
 from biocontext.graph.builder import KnowledgeGraphBuilder
 from biocontext.resolver import EntityResolver, chromosome_name, interpret_query
-from biocontext.schemas import LiteratureContext, ResolutionContext
+from biocontext.schemas import LiteratureContext, ResolutionContext, TargetAssociationContext
 
 HGNC_GENES = {
     "TP53": {"symbol": "TP53", "name": "tumor protein p53", "hgnc_id": "HGNC:11998", "entrez_id": "7157",
@@ -55,6 +55,8 @@ HGNC_GENES.update({d["symbol"]: d for d in (
     _doc("AMY1C", "amylase alpha 1C", "HGNC:476", prev_symbol=["AMY1"]),
     # What the free-text search returns for unrelated multi-word text
     _doc("HCVS", "human coronavirus sensitivity", "HGNC:4850", locus_type="phenotype only"),
+    _doc("MALAT1", "metastasis associated lung adenocarcinoma transcript 1", "HGNC:29665", uniprot_ids=[],
+         locus_type="RNA, long non-coding"),
     _doc("POU5F1", "POU class 5 homeobox 1", "HGNC:9221", alias_symbol=["OCT3", "Oct4", "Oct3/4"]),
 )})
 MOUSE_BRCA1 = {"name": "Brca1", "description": "breast cancer 1, early onset",
@@ -122,6 +124,9 @@ class FakeUpstream:
                 return 200, {"result": {"uids": ["1956"], "1956": {
                     "name": "EGFR", "description": "epidermal growth factor receptor", "otheraliases": "ERBB, HER1",
                     "organism": {"scientificname": "Homo sapiens", "taxid": 9606}}}}
+            if params["id"] == "24842":
+                return 200, {"result": {"uids": ["24842"], "24842": {
+                    "name": "Tp53", "organism": {"scientificname": "Rattus norvegicus", "taxid": 10116}}}}
             return 200, {"result": {"uids": []}}
         if host == "www.alliancegenome.org" and path.endswith("/MGI:104537"):
             # Real records list accessions alphabetically, unreviewed entries first
@@ -334,6 +339,102 @@ async def test_gene_summary_tells_missing_gene_missing_text_and_outage_apart(res
     upstream.down = {"*"}
     answer, code = await ask("EGFR")
     assert (answer["status"], answer["source"], code) == ("upstream_error", "HGNC", 3)
+
+
+@pytest.fixture
+def ask(resolver, monkeypatch, capsys):
+    """Ask the MCP tool and the CLI command the same question, and check that they agree."""
+    from biocontext import cli, server
+
+    monkeypatch.setattr(server, "resolver", resolver)
+    monkeypatch.setattr(cli, "EntityResolver", lambda: resolver)
+
+    async def run(tool, command, **args):
+        answer = json.loads(await getattr(server, tool)(*args.values()))
+        code = await cli.run_cli_async(argparse.Namespace(command=command, limit=5, aspect=None, taxon=9606, **args))
+        assert json.loads(capsys.readouterr().out) == answer
+        return answer, code
+
+    return run
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tool,command,field", [
+    ("get_gene_summary", "gene-info", "query"),
+    ("get_protein_info", "protein", "accession"),
+    ("get_mouse_gene", "mouse", "query"),
+    ("annotate_function", "annotate", "query"),
+    ("get_go_term", "go", "go_id"),
+    ("get_pathways", "pathway", "query"),
+    ("get_pathway_details", "pathway-info", "st_id"),
+    ("get_target_diseases", "targets", "gene"),
+])
+async def test_not_found_is_valid_json_for_any_query(ask, tool, command, field):
+    query = 'NOT"A\\GENE'
+    answer, code = await ask(tool, command, **{field: query})
+    assert (answer["status"], answer[field], code) == ("not_found", query, 1)
+    assert "reason" not in answer
+
+
+@pytest.mark.asyncio
+async def test_not_found_is_valid_json_for_transcripts_and_papers(resolver, monkeypatch):
+    from biocontext import server
+
+    async def nothing(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(server, "resolver", resolver)
+    monkeypatch.setattr(resolver.ensembl, "fetch_by_symbol", nothing)
+    monkeypatch.setattr(resolver, "get_publication_details", nothing)
+    assert json.loads(await server.get_transcripts('A"B')) == {
+        "status": "not_found", "query": 'A"B', "species": "homo_sapiens"}
+    assert json.loads(await server.get_publication_details('A"B')) == {"status": "not_found", "identifier": 'A"B'}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tool,command,source", [
+    ("annotate_function", "annotate", "GeneOntology"), ("get_pathways", "pathway", "Reactome"),
+])
+async def test_gene_without_a_protein_is_inapplicable_to_protein_sources(ask, upstream, tool, command, source):
+    answer, code = await ask(tool, command, query="MALAT1")
+    assert (answer["status"], code) == ("inapplicable", 1)
+    assert answer["reason"] == f"{source} is searched by UniProt accession, and none is known for MALAT1 (Homo sapiens)"
+
+    # The rat gene has a protein; the reason must not claim otherwise
+    answer, _ = await ask(tool, command, query="24842")
+    assert answer["status"] == "inapplicable"
+    assert "human and mouse genes only" in answer["reason"] and "none is known" not in answer["reason"]
+
+
+@pytest.mark.asyncio
+async def test_missing_identifier_during_an_outage_is_not_called_inapplicable(ask, upstream):
+    upstream.down = {"rest.ensembl.org"}
+    answer, code = await ask("annotate_function", "annotate", query="MALAT1")
+    assert (answer["status"], answer["source"], code) == ("upstream_error", "Ensembl", 3)
+
+
+@pytest.mark.asyncio
+async def test_open_targets_is_inapplicable_to_mouse_genes(ask, resolver, monkeypatch):
+    async def no_target(ensembl_gene_id, symbol=None, limit=10):
+        return TargetAssociationContext(query=ensembl_gene_id, ensembl_gene_id=ensembl_gene_id, symbol=symbol)
+
+    monkeypatch.setattr(resolver.opentargets, "fetch_target_diseases", no_target)
+    answer, code = await ask("get_target_diseases", "targets", gene="Brca1 mouse")
+    assert (answer["status"], code) == ("inapplicable", 1)
+    assert "human genes only" in answer["reason"] and "Brca1 (Mus musculus)" in answer["reason"]
+    # A human gene without associations is an empty result, and the SDK result is unchanged
+    answer, code = await ask("get_target_diseases", "targets", gene="TP53")
+    assert (answer["total_associations"], code) == (0, 0)
+    assert (await resolver.get_target_diseases("Brca1 mouse")).associations == []
+
+
+@pytest.mark.asyncio
+async def test_mouse_tool_does_not_return_a_human_gene(ask):
+    answer, code = await ask("get_mouse_gene", "mouse", query="1956")
+    assert (answer["status"], code) == ("inapplicable", 1)
+    assert answer["reason"] == "The query matches EGFR (Homo sapiens), which is not a mouse gene"
+    answer, code = await ask("get_mouse_gene", "mouse", query="Brca1")
+    assert (answer["symbol"], answer["taxon_id"], code) == ("Brca1", 10090, 0)
 
 
 def test_gene_info_command_is_reachable(resolver, monkeypatch, capsys):
