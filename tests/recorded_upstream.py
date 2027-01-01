@@ -33,6 +33,7 @@ MAX_LIST_ITEMS = 4
 DROPPED = {
     "comments", "features", "references", "uniProtKBCrossReferences", "keywords", "extraAttributes",
     "affiliation", "authorIdList", "authorList",
+    "src", "stats",
 }
 ALLIANCE_GENE = {"geneSymbol", "geneFullName", "geneSynonyms", "crossReferences", "geneGenomicLocationAssociations"}
 
@@ -67,6 +68,16 @@ CALLS = {
     "MGI": (adapters.MGIAdapter, [
         lambda a: a.fetch_by_mgi_id("MGI:98834"),
         lambda a: a.fetch_by_mgi_id("MGI:999999999"),
+    ]),
+    "MyGene.info": (adapters.MyGeneAdapter, [
+        lambda a: a.fetch_by_id("7157"),
+        lambda a: a.fetch_by_id("ENSG00000204520"),
+        lambda a: a.fetch_by_id("22059"),
+        lambda a: a.fetch_by_id("6473"),
+        lambda a: a.search_by_name("PSA"),
+        lambda a: a.search_by_name("tp53"),
+        lambda a: a.fetch_by_id("999999999"),
+        lambda a: a.search_by_name("NOTAGENE1"),
     ]),
     "GeneOntology": (adapters.GeneOntologyAdapter, [
         lambda a: a.fetch_term("GO:0006915"),
@@ -116,8 +127,9 @@ def request_key(request: httpx.Request) -> Dict[str, Any]:
 
 def _shorten(value: Any, field: Optional[str] = None) -> Any:
     if isinstance(value, list):
-        # Cross-references are looked up by prefix, so all of them matter
-        if field != "crossReferences":
+        # All of these matter: cross-references are looked up by prefix, and the genes of a
+        # MyGene.info record are compared with each other
+        if field not in ("crossReferences", "ensembl", "genomic_pos", "hits", "alias"):
             value = sorted(value, key=lambda v: not (isinstance(v, dict) and v.get("is_canonical")))[:MAX_LIST_ITEMS]
         return [_shorten(v) for v in value]
     if not isinstance(value, dict):

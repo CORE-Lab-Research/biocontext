@@ -10,6 +10,7 @@ from biocontext.adapters import (
     LiteratureAdapter,
     MGIAdapter,
     MondoAdapter,
+    MyGeneAdapter,
     NCBIAdapter,
     OpenTargetsAdapter,
     ReactomeAdapter,
@@ -133,6 +134,7 @@ class EntityResolver:
         self.uniprot = UniProtAdapter(cache=self.cache, email=email)
         self.ensembl = EnsemblAdapter(cache=self.cache, email=email)
         self.mgi = MGIAdapter(cache=self.cache, email=email)
+        self.mygene = MyGeneAdapter(cache=self.cache, email=email)
         self.go = GeneOntologyAdapter(cache=self.cache, email=email)
         self.reactome = ReactomeAdapter(cache=self.cache, email=email)
         self.mondo = MondoAdapter(cache=self.cache, email=email)

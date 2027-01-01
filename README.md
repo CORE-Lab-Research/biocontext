@@ -170,7 +170,7 @@ uv run pytest tests/test_benchmark.py -v
 ```
 
 * **Accuracy**: **100% Pass Rate** across 100 benchmark cases.
-* **Test Suite**: 193 offline tests and 241 tests against the live databases.
+* **Test Suite**: 201 offline tests and 241 tests against the live databases.
 * **Multi-Layer Pipeline**: End-to-end integration verified in `tests/test_e2e_pipeline.py` (Entity Disambiguation $\rightarrow$ QuickGO Functional Annotations $\rightarrow$ Reactome Pathways).
 
 ---
